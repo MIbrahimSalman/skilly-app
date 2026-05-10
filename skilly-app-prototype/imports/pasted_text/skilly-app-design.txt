@@ -1,0 +1,924 @@
+i want desgins that i can open on figma for the following app :
+4. System Features 4.1 User Registration and Authentication 4.1.1 Description and Priority This feature enables new users to create accounts and existing users to securely log in and out of the Skilly platform. Without this feature, no other system function is accessible. Priority: High 4.1.2 Stimulus/Response Sequences • Stimulus: New user submits registration form. Response: System validates inputs, hashes password, creates account, sends confirmation email, and redirects to login. • Stimulus: Registered user submits email and password. Response: System verifies credentials, issues JWT token, and redirects to Home dashboard. • Stimulus: User clicks "Forgot Password?". Response: System sends a password-reset link to the registered email. • Stimulus: User clicks "Logout". Response: System invalidates the JWT token and redirects to the login screen. • Stimulus: User enters incorrect password 5 times. Response: System locks the account for 15 minutes. 4.1.3 Functional Requirements REQ-1: The system shall allow new users to register by providing a unique username, a valid email address, and a password of at least 8 characters containing at least one uppercase letter and one number. REQ-2: The system shall hash all passwords using bcrypt (minimum cost factor 12) before storing them in the database. REQ-3: The system shall send an automated confirmation email upon successful account creation. REQ-4: The system shall allow registered users to log in using their email address and password. REQ-5: The system shall issue a signed JWT access token (valid 24 hours) and a refresh token (valid 7 days) upon successful login. REQ-6: The system shall invalidate the JWT token server-side upon user logout. REQ-7: The system shall send a time-limited (1 hour) password-reset link to the user's registered email when "Forgot Password?" is selected. REQ-8: The system shall lock a user account for 15 minutes after 5 consecutive failed login attempts. 4.2 User Profile Management 4.2.1 Description and Priority This feature allows authenticated users to build and maintain their platform profiles, including personal information and skill listings. A complete profile is required before the matching engine can suggest compatible partners. Software Requirements Specification for Skilly Page 18 Priority: High 4.2.2 Stimulus/Response Sequences • Stimulus: User navigates to Profile screen and clicks "Edit Profile". Response: System displays an editable form pre-filled with current data. • Stimulus: User submits updated profile data. Response: System validates and saves changes; displays success confirmation. • Stimulus: User clicks "Add Skill I Offer". Response: System saves the skill offer and displays it on the profile. • Stimulus: User clicks "Add Skill I Want to Learn". Response: System saves the skill request and includes it in matching queries. 4.2.3 Functional Requirements REQ-9: The system shall allow users to create and edit a personal profile including display name, bio (max 300 characters), profile picture (JPG/PNG, max 5 MB), and location. REQ-10: The system shall allow users to add, edit, and remove skills they offer, each with a title, category, proficiency level (Beginner/Intermediate/Advanced), and description. REQ-11: The system shall allow users to add and remove skills they wish to learn. REQ-12: The system shall display the user's average rating and total completed exchanges on their public profile. REQ-13: The system shall allow users to set their weekly availability (days and time slots) for scheduling sessions. 4.3 Skill Matching 4.3.1 Description and Priority The skill matching engine is the core differentiating feature of Skilly. It automatically identifies and suggests compatible user pairs based on mutual skill complementarity. Priority: High 4.3.2 Stimulus/Response Sequences • Stimulus: User completes their profile with offered and requested skills. Response: Matching engine generates a ranked list of compatible users on the Home dashboard. • Stimulus: User searches for a skill using the search bar. Response: System displays users offering that skill, ordered by rating. • Stimulus: User clicks "Connect" on a match card. Response: System sends a match request notification to the other user. • Stimulus: The other user accepts the match request. Response: System creates a confirmed Match record and notifies both parties. 4.3.3 Functional Requirements REQ-14: The system shall automatically generate match suggestions when User A's offered skills overlap with User B's requested skills and vice versa (mutual complementarity). Software Requirements Specification for Skilly Page 19 REQ-15: The system shall display match suggestions on the Home dashboard ordered by a match relevance score. REQ-16: The system shall allow users to search for skills by keyword with optional filtering by category and proficiency level. REQ-17: The system shall allow a user to send a match request to any suggested compatible user. REQ-18: The system shall allow the recipient to accept or decline. If accepted, a Match record with status "Confirmed" is created. REQ-19: The system shall notify both users via in-app notification and email when a match is confirmed. 4.4 Trial and Full Sessions 4.4.1 Description and Priority This feature allows confirmed matches to schedule trial sessions before committing to a full skill exchange, reducing risk for both parties. Priority: High 4.4.2 Stimulus/Response Sequences • Stimulus: Matched user proposes a trial session with a date, time, and Google Meet link. Response: System saves the session and notifies the other matched user. • Stimulus: The other user accepts the proposed trial session. Response: System confirms the session and sends reminders to both users. • Stimulus: System detects a session is scheduled 24 hours away. Response: System sends reminder notifications to both participants. • Stimulus: After a trial session, the system prompts both users to confirm or cancel. Response: If confirmed, full session scheduling is enabled. 4.4.3 Functional Requirements REQ-20: The system shall allow a confirmed matched user to propose a trial session by submitting a Google Meet link, proposed date, and proposed time. REQ-21: The system shall allow the other matched user to accept or propose an alternative date/time for the trial session. REQ-22: The system shall display all upcoming sessions on the user's Home dashboard with date, time, Google Meet link, and participant name. REQ-23: The system shall send session reminder notifications to both participants 24 hours and 1 hour before each scheduled session. REQ-24: After a trial session, the system shall prompt both users to confirm or cancel commitment to a full skill exchange within 48 hours. REQ-25: If both users confirm the full exchange, the system shall update the Match status to "Active" and allow scheduling of recurring sessions. 4.5 Content Access Software Requirements Specification for Skilly Page 20 4.5.1 Description and Priority This feature allows teachers to upload pre-recorded learning materials for their confirmed learners and ensures content is protected from unauthorized access or downloading. Priority: High 4.5.2 Stimulus/Response Sequences • Stimulus: Teacher uploads a video file. Response: System validates file type and size, stores it securely, and associates it with the relevant match. • Stimulus: Confirmed learner navigates to their Content screen. Response: System displays available content from their teacher in an in-browser player. • Stimulus: Unmatched user attempts to access a content URL directly. Response: System returns a 403 Forbidden error. 4.5.3 Functional Requirements REQ-26: The system shall allow teachers to upload pre-recorded content files in MP4 format, with a maximum file size of 500 MB per file. REQ-27: The system shall restrict content access exclusively to the confirmed matched learner; all other users shall receive a 403 Forbidden response. REQ-28: The system shall serve content via a signed, time-limited URL (valid 1 hour) to prevent unauthorised sharing of direct file links. REQ-29: The system shall render content in an embedded in-browser HTML5 video player with the browser download option disabled. REQ-30: The system shall allow teachers to delete or replace their uploaded content files at any time. 4.6 In-App Messaging 4.6.1 Description and Priority This feature provides a secure, in-app direct messaging channel between confirmed matched users, removing the need to exchange personal contact information. Priority: Medium 4.6.2 Stimulus/Response Sequences • Stimulus: Confirmed matched user opens the Chat screen and types a message. Response: System sends the message and displays it in the thread. • Stimulus: Recipient's client polls for new messages. Response: System returns any unread messages; an unread badge appears on the Chat icon. • Stimulus: Unmatched user attempts to open a chat. Response: System blocks access and displays an error notice. 4.6.3 Functional Requirements REQ-31: The system shall provide a direct messaging interface accessible only between two users who share a confirmed Match. Software Requirements Specification for Skilly Page 21 REQ-32: The system shall display messages in chronological order with sender name and timestamp. REQ-33: The system shall update the message thread via client-side polling every 5 seconds. REQ-34: The system shall display an unread message badge on the Chat navigation icon when new messages are received. REQ-35: The system shall prevent messaging between users who do not share a confirmed Match. 4.7 Ratings and Feedback 4.7.1 Description and Priority After each completed skill exchange session, both parties rate each other. Ratings build a visible reputation score on each user's profile, forming the trust backbone of the Skilly community. Priority: High 4.7.2 Stimulus/Response Sequences • Stimulus: A session is marked as completed. Response: System automatically prompts both participants to submit a rating within 48 hours. • Stimulus: User submits a star rating and optional comment. Response: System saves the rating and recalculates the rated user's average. • Stimulus: User attempts to rate the same exchange partner twice. Response: System blocks the duplicate submission. 4.7.3 Functional Requirements REQ-36: The system shall automatically prompt both users to submit a rating (1–5 stars) within 48 hours of a session being marked as completed. REQ-37: The system shall allow users to attach an optional written comment (maximum 500 characters) alongside their star rating. REQ-38: The system shall recalculate and update the rated user's average rating on their public profile immediately after a new rating is saved. REQ-39: The system shall prevent a user from submitting more than one rating per completed exchange session. REQ-40: The system shall display all received ratings and comments on the user's public profile page, ordered from most recent to oldest. 4.8 Scam Reporting 4.8.1 Description and Priority This feature allows users to formally report misconduct, incomplete exchanges, or fraudulent behaviour. All reports are reviewed by an administrator. Priority: High 4.8.2 Stimulus/Response Sequences Software Requirements Specification for Skilly Page 22 • Stimulus: User clicks "Report User". Response: System displays a report form with reason options and a detail field. • Stimulus: User submits a completed report form. Response: System saves the report with status "Pending" and sends an alert email to the admin. • Stimulus: Admin views and resolves the report. Response: System updates report status to "Resolved". 4.8.3 Functional Requirements REQ-41: The system shall allow any authenticated user to file a report against another user by selecting a reason and providing a description (max 1000 characters). REQ-42: The system shall store all reports in the database with a status field: Pending, Under Review, or Resolved. REQ-43: The system shall send an automated email alert to the administrator when a new report is filed. REQ-44: The system shall allow admins to update report status, add resolution notes, and suspend or ban reported accounts.
+
+ensure all hci principles written below are followed
+2. Heuristic Evaluation Workbook
+You are required to complete the heuristics workbook provided. This should include a systematic
+evaluation of your design based on Nielsen’s heuristics.
+Design and Evaluation Guidelines
+Your submission must adhere to the following guidelines:
+• Incorporate all three aspects of visual design:
+o Typography
+o Layout
+o Color
+• Include all navigational paths within the system.
+• Provide designs for all interface elements, including:
+o Message boxes
+o Dialog boxes
+o Progress indicators
+• Use realistic and meaningful content with appropriate terminology (avoid placeholder text such as
+“Lorem Ipsum”).
+• Apply the five principles of screen design and layout:
+o Grouping
+o Ordering
+o Alignment
+o Use of whitespace
+o Decoration
+• Ensure the application of established design principles, including:
+o Shneiderman’s Eight Golden Rules
+o Norman’s Design Principles
+o Theo Mandel’s Guidelines
+o Nielsen’s Heuristics
+• Maintain consistency and standardization across all screens and interface elements.
+10 Usability
+Heuristics.
+Ten broad rules of thumb for interaction design.
+Jakob Nielsen · 1994, still true.
+01 / 10
+WARM-UP
+Think of an app you
+rage-quit this week.
+What made you quit?
+A wrong tap? A missing button? A wall of text?
+How did it feel?
+Confused. Blamed yourself. Gave up.
+Was it your fault?
+Almost certainly not. It was a design choice.
+Discuss with a neighbor for 60 seconds — we'll take answers out loud.
+02 / 19
+10 Usability Heuristics
+DEFINITION
+What's a heuristic?
+Heuristic (noun)
+A broad rule of thumb. Not a law. Not a measurable guideline. A
+pattern that usually — not always — leads to better design.
+Nielsen distilled his 10 from analyzing 249 real usability problems.
+Why 10?
+Small enough to remember.
+Broad enough to cover most interfaces.
+Specific enough to actually argue with.
+03 / 19
+10 Usability Heuristics
+THE TEN
+Every heuristic, on one slide.
+01
+Visibility of System
+Status
+02
+Match Between
+System and Real
+World
+03
+User Control and
+Freedom
+04
+Consistency and
+Standards
+05
+Error Prevention
+06
+Recognition Rather
+Than Recall
+07
+Flexibility and
+Efficiency of Use
+08
+Aesthetic and
+Minimalist Design
+09
+Help Users Recognize,
+Diagnose, and Recover
+from Errors
+10
+Help and
+Documentation
+We'll unpack each one with an example and a question for the room.
+04 / 19
+10 Usability Heuristics
+01
+of 10
+Visibility of System Status
+Always tell users what's happening — and what just happened.
+The design should always keep users informed about what is going on, through
+appropriate feedback within a reasonable amount of time.
+DISCUSS
+Think of an app that does this well. Now think of one that leaves you guessing.
+EXAMPLE
+Uploading 3 files…
+2 of 3 complete
+67%
+✓ Users know exactly what's happening
+05 / 19
+10 Usability Heuristics
+02
+of 10
+Match Between System and Real World
+Use your users' words, not your engineers'.
+Speak the users' language. Use familiar words and real-world conventions. Make
+information appear in a natural, logical order.
+DISCUSS
+Find an icon or term in a product you use that confused you the first time.
+EXAMPLE
+Controls map to the real world
+06 / 19
+10 Usability Heuristics
+03
+of 10
+User Control and Freedom
+Let people undo, cancel, and escape — easily.
+Users often perform actions by mistake. Provide a clearly marked 'emergency exit' to
+undo or leave unwanted actions.
+DISCUSS
+When did 'undo' last save you? What if it hadn't been there?
+EXAMPLE
+Delete 3 files?
+You can undo for 30 seconds.
+Cancel
+Delete
+Always provide an emergency exit
+07 / 19
+10 Usability Heuristics
+04
+of 10
+Consistency and Standards
+Don't make people relearn what they already know.
+Users should not have to wonder whether different words, situations, or actions mean
+the same thing. Follow platform and industry conventions.
+DISCUSS
+Name a convention so common you'd never break it. Why?
+EXAMPLE
+Get started
+Home
+Get started
+Pricing
+Get started
+Contact
+Same component, same behavior, everywhere
+08 / 19
+10 Usability Heuristics
+CHECKPOINT
+Pause. Think. Share.
+01
+Open your phone.
+Find an app that nails Visibility of System Status. What does it do?
+02
+Open that same phone.
+Find one that violates Consistency. What breaks the pattern?
+09 / 19
+10 Usability Heuristics
+05
+of 10
+Error Prevention
+The best error message is the one that never appears.
+The best designs prevent errors before they occur. Eliminate error-prone conditions,
+or ask for confirmation before risky actions.
+DISCUSS
+Where in your own work could you swap a warning for a safer default?
+EXAMPLE
+Email
+jakob@example.com
+✓
+Password
+• • • • • • •
+Add a number to continue.
+Sign up
+Catch mistakes before users submit
+10 / 19
+10 Usability Heuristics
+06
+of 10
+Recognition Rather Than Recall
+Show, don't make them remember.
+Minimize memory load. Make options, actions, and information visible or easily
+retrievable. Don't make users remember what you could show them.
+DISCUSS
+Dropdown vs. free text: when is each one the right call?
+EXAMPLE
+RECALL
+"Type exact SKU"
+|
+✗
+Hard
+RECOGNITION
+"Pick from the list"
+Red T-shirt
+▾
+Blue hoodie
+Gray jeans
+White sneakers
+Show options — don't make people remember
+11 / 19
+10 Usability Heuristics
+07
+of 10
+Flexibility and Efficiency of Use
+Accommodate beginners and experts in the same interface.
+Provide accelerators — hidden from novices — that speed up experts. Let users tailor
+frequent actions.
+DISCUSS
+What keyboard shortcut would you miss most if it vanished tomorrow?
+EXAMPLE
+⌘K
+Type a command or search…
+New document
+⌘N
+Duplicate
+⌘D
+Export as PDF
+⇧⌘E
+Go to settings
+⌘,
+Shortcuts for experts, menus for everyone
+12 / 19
+10 Usability Heuristics
+08
+of 10
+Aesthetic and Minimalist Design
+Anything non-essential makes the essential harder to see.
+Interfaces should not contain irrelevant information. Every extra element competes
+with the essential ones and diminishes their visibility.
+DISCUSS
+Point to one element on a page you use daily that could go.
+EXAMPLE
+CLUTTERED
+FOCUSED
+Buy now
+Every element must earn its place
+13 / 19
+10 Usability Heuristics
+09
+of 10
+Help Users Recognize, Diagnose, and
+Recover from Errors
+When errors happen: say what broke, say how to fix it.
+Error messages should use plain language, precisely indicate the problem, and
+constructively suggest a solution.
+DISCUSS
+Share the worst error message you've ever seen. What would fix it?
+EXAMPLE
+!
+Card declined by your bank
+Try a different card, or contact your bank.
+Use another card →
+Plain language + a path forward
+14 / 19
+10 Usability Heuristics
+10
+of 10
+Help and Documentation
+If help is needed, make it findable and actionable.
+Ideally no documentation is needed — but when it is, make it easy to search, focused
+on the user's task, and filled with concrete steps.
+DISCUSS
+When was the last time docs actually helped you? Why did they work?
+EXAMPLE
+Help Center
+🔍 How do I reset my password?
+1. Open Settings
+2. Tap Security → Reset password
+3. Enter a new password
+Searchable. Task-focused. Concrete.
+15 / 19
+10 Usability Heuristics
+INTERACTIVE — Rapid round
+Which heuristic is this?
+A
+You hit 'Send' — a banner appears: “Undo send”.
+What heuristic applies — and why?
+Teacher: #3 User Control & Freedom
+B
+The form flags “passwords must match” before you submit.
+What heuristic applies — and why?
+Teacher: #5 Error Prevention
+C
+Search autocompletes as you type.
+What heuristic applies — and why?
+Teacher: #6 Recognition over Recall
+16 / 19
+10 Usability Heuristics
+IN-CLASS ACTIVITY
+Run a 10-minute heuristic
+evaluation.
+1
+Pick a product
+Open any app you actually use.
+2
+Scan for violations
+Walk through a task. Tag each issue
+with its heuristic #.
+3
+Rate severity
+Cosmetic · Minor · Major ·
+Catastrophic.
+4
+Share one finding
+Present your worst violation in 30
+sec.
+10 min · solo, then pair up
+17 / 19
+TAKEAWAYS
+Three things to remember.
+01
+Heuristics are lenses, not laws.
+They surface problems. Your users tell you which problems matter most.
+02
+They're cheap. Use them early and often.
+A heuristic review catches most major issues before a single user test.
+03
+Design is a negotiation.
+Heuristics sometimes conflict. Argue your trade-offs out loud.
+18 / 19
+10 Usability Heuristics
+Questions?
+Bring your worst interface.
+We'll roast it — heuristically.
+Forms
+Toggle switches for immediate settings
+Use toggle switches for independent settings that take effect immediately, not checkboxes that imply deferred action.
+toggle
+checkbox
+switch
+settings
+form
+Bad example
+Video Settings
+Save
+Good example
+Video Settings
+Learn more
+Share
+Forms
+Checkboxes for grouped selection
+Use checkboxes when users select from a group of options that require explicit confirmation before taking effect.
+checkbox
+toggle
+form
+selection
+submit
+Bad example
+Export your data
+Export
+Good example
+Export your data
+Export
+Learn more
+Share
+Forms
+Checkboxes for hierarchical selection
+Use checkboxes with indeterminate state for parent-child option hierarchies. Toggles cannot express partial selection.
+checkbox
+toggle
+hierarchy
+indeterminate
+form
+Bad example
+Select countries you've been to
+Good example
+Select countries you've been to
+Learn more
+Share
+Input
+Don't Limit User Input
+Allow users to exceed character limits and show clear feedback instead of silently blocking their input.
+input
+textarea
+character-limit
+validation
+feedback
+Bad example
+My best article
+No way to enter more text
+Design is about making things look good. Here are some tips that work for all types. Focus on the im
+Text is cut off without warning
+Good example
+My best article ever
+My best article ever
+5 characters over limit (20/15)
+Design is about making things look good. Here are some tips that work for all types. Focus on the important stuff first.
+Design is about making things look good. Here are some tips that work for all types. Focus on the important stuff first.
+20 characters over limit (120/100)
+Learn more
+Share
+Navigation
+Floating Action Button (FAB)
+Hide FAB when scrolling down and show when scrolling up to reduce visual clutter
+fab
+button
+navigation
+accessibility
+mobile
+ux
+Bad example
+Create a post...
+Scroll down, then try to create a post
+U
+User 1
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+42
+5
+U
+User 2
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+49
+7
+U
+User 3
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+56
+9
+U
+User 4
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+63
+11
+U
+User 5
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+70
+13
+U
+User 6
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+77
+15
+U
+User 7
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+84
+17
+U
+User 8
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+91
+19
+The "Create Post" button disappears when scrolling
+Good example
+Scroll down — the create button stays accessible
+U
+User 1
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+42
+5
+U
+User 2
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+49
+7
+U
+User 3
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+56
+9
+U
+User 4
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+63
+11
+U
+User 5
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+70
+13
+U
+User 6
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+77
+15
+U
+User 7
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+84
+17
+U
+User 8
+Just shared something interesting! This is a sample post that shows how a social feed might look. What do you think about this topic?
+91
+19
+FAB stays visible regardless of scroll position
+Learn more
+Share
+Feedback
+Toast vs Inline feedback
+Use inline feedback for contextual actions instead of disconnected toast notifications
+toast
+feedback
+copy
+clipboard
+accessibility
+Bad example
+Click the ••• menu and select "Copy link" ?
+👇
+Alex Johnson
+2h ago
+Just shared something interesting that I think you'll all enjoy! Check it out and let me know what you think.
+Good example
+Click the ••• menu and select "Copy link" ?
+👇
+Alex Johnson
+2h ago
+Just shared something interesting that I think you'll all enjoy! Check it out and let me know what you think.
+Learn more
+Share
+Forms
+Dropdown usability
+Replace long dropdowns with searchable select components for better usability
+form
+select
+input
+accessibility
+mobile
+Bad example
+Select a country
+Good example
+Select a country
+Learn more
+Share
+Input
+Display options toggle
+Use clear visual toggles for display options instead of confusing checkboxes
+form
+select
+input
+accessibility
+Bad example
+Select a subscription plan
+Good example
+Multiple good examples!
+Selectable cards
+Radio buttons
+Basic
+Standard
+Professional
+Basic
+1000 emails
+Standard
+5000 emails
+Professional
+10 000 emails
+Learn more
+Share
+Modals
+Modal closing interactions
+Allow users to close modals with multiple methods: X button, outside click, and Escape key
+modal
+accessibility
+keyboard
+ux
+Bad example
+Open modal
+Good example
+Open modal
+Learn more
+Share
+Navigation
+Scroll to top button
+Show a floating button to scroll back to top on long pages
+scroll
+navigation
+button
+accessibility
+ux
+Bad example
+Blog Articles
+Scroll down and try to get back to the top...
+Article 1
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 2
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 3
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 4
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 5
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 6
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 7
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 8
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 9
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 10
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 11
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 12
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 13
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 14
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 15
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 16
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 17
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 18
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 19
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 20
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+No way to quickly return to the top
+Good example
+Blog Articles
+Scroll down and use the button to return to the top
+Article 1
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 2
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 3
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 4
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 5
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 6
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 7
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 8
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 9
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 10
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 11
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 12
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 13
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 14
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 15
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 16
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 17
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 18
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 19
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Article 20
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+Button appears after scrolling, smooth scroll back to top
+Learn more
+Share
+Feedback
+Progressive loading messages
+Show contextual progress messages during long operations to keep users informed
+loading
+feedback
+progress
+status
+ux
+Bad example
+Generate Monthly Report
+This may take a few seconds
+Generate Report
+Good example
+Generate Monthly Report
+This may take a few seconds
+Generate Report
+Learn more
+Share
+Forms
+Avoid disabled submit buttons
+Keep submit buttons enabled and show clear error messages on submit instead of silently disabling
+form
+button
+accessibility
+disabled
+Bad example
+your@email.com
+Your message...
+Send message
+Please fill all fields correctly to enable the button
+Good example
+your@email.com
+Your message...
+Send message
+Learn more
+Share
+Forms
+Input auto-formatting
+Automatically format inputs like phone numbers and credit cards as users type
+form
+input
+format
+mobile
+keyboard
+iban
+credit-card
+accessibility
+Bad example
+Enter card number
+Enter IBAN
+Enter phone number
+Good example
+4242 4242 4242 4242
+FR76 3000 6000 0112 3456 7890 189
+(202) 555-1234
+Learn more
+Share
+Feedback
+Skeleton loading vs Spinner
+Show content structure with animated placeholders instead of a generic spinner
+loading
+skeleton
+spinner
+placeholder
+ux
+Bad example
+Team Members
+Reload to test
+AM
+Alice Martin
+Product Designer
+BJ
+Bob Johnson
+Frontend Developer
+CD
+Clara Davis
+UX Researcher
+Good example
+Team Members
+Reload to test
+AM
+Alice Martin
+Product Designer
+BJ
+Bob Johnson
+Frontend Developer
+CD
+Clara Davis
+UX Researcher
+Learn more
+Share
+Forms
+Auto-submit verification code
+Automatically submit verification codes when all digits are entered
+verification
+otp
+auto-submit
+input
+ux
+Bad example
+Test code:
+123456
+Click to copy
+Enter verification code
+Verify
+Press Enter or click Verify
+Good example
+Test code:
+123456
+Click to copy
+Enter verification code
+Code validates automatically when complete
+Learn more
+Share
+Modals
+Autofocus on Modal input
+When a modal opens with a single input, it should be automatically focused
+modal
+input
+accessibility
+mobile
+Bad example
+Open modal
+Good example
+Open modal
+Learn more
+Share
+Feedback
+Submit button loading state
+Show loading state on submit buttons to prevent double submissions and provide feedback
+button
+loading
+form
+mobile
+Bad example
+john@example.com
+99
+Pay now
+Good example
+john@example.com
+99
+Pay now
+Learn more
+Share
+Forms
+Verification code paste support
+Allow users to paste verification codes instead of typing digit by digit
+input
+verification
+paste
+OTP
+mobile
+Bad example
+Your code:
+847291
+Click to copy
+Enter verification code
+Verify
+Good example
+Your code:
+847291
+Click to copy
+Enter verification code
+Verify
+Learn more
+Share
+Feedback
+Copy to clipboard feedback
+Provide clear visual feedback when content is copied to clipboard
+copy
+clipboard
+feedback
+toast
+Bad example
+Your promo code:
+SAVE20OFF
+Copy code
+Good example
+Mandel's Golden Rules of UI Design
+01
+Place Users
+in Control
+10 rules for empowering users
+with flexible, forgiving, and
+navigable interactions
+02
+Reduce Users'
+Memory Load
+9 rules for making interfaces
+intuitive through recognition,
+visual cues, and smart defaults
+03
+Make the
+Interface
+Consistent
+5 rules for building predictable,
+aesthetically cohesive
+experiences across products
+Norman’s design principles
+Visibility
+Feedback
+Constraints
+Mapping
+Consistency
+Affordance
+Shneiderman’s Eight Golden Rules of Interface Design
+Strive for consistency.
+Seek universal usability (Previously stated as, and still renowned as:
+Enable frequent users to use shortcuts).
+Offer informative feedback.
+Design dialogs to yield closure.
+Prevent errors.
+Permit easy reversal of actions.
+Keep users in control.
+Reduce short-term memory load
+Usability Goals
+Usability Goals (What makes a system easy to use)
+focuses on how effectively, efficiently, and satisfactorily a user can achieve tasks
+using a system.
+Common Usability Goals:
+Effectiveness – Can users complete tasks accurately?- Ctrl+S: Save/ delete x
+Efficiency – How quickly can tasks be completed? - Ctrl+S- 5 seconds
+Safety – Does the system prevent errors and damage?- Ctrl +S- Ctrl+ X
+Utility – Does it provide the right functions?
+Learnability – How easy is it to learn? Ctrl+ S- Ctrl+ Y
+Memorability – Can users remember how to use it later? Ctrl+
+S/CTRL/Shift/Save
+Criteria Description Mark
+s
+1. High-Fidelity
+Design &amp; Visual
+Quality
+Overall completeness, fidelity to wireframes, and effective use of
+typography, color, and layout 5
+2. Navigation,
+Interaction &amp; UI
+Components
+Clear navigation flow, interaction design, and inclusion of all UI
+elements (dialogs, message boxes, progress indicators, etc.) 4
+3. Content,
+Consistency &amp;
+Design Principles
+Use of realistic content, consistency across screens, and
+application of screen design principles (grouping, alignment,
+whitespace, etc.) along with Shneiderman’s, Norman’s, and Theo
+Mandel’s rules
+3
+4. Heuristic
+Evaluation
+Workbook
+Completeness, correctness, depth of analysis, proper mapping to
+Nielsen’s heuristics, and quality of identified issues with
+suggested improvements
+INCLUDE ALL SCREENS POSSIBLE FOR THE ATTACHED PROJECT
