@@ -32,6 +32,7 @@ export function EditProfileScreen() {
 
   const [offeredSkills, setOfferedSkills] = useState<any[]>([]);
   const [wantedSkills, setWantedSkills] = useState<any[]>([]);
+  const [availability, setAvailability] = useState<Record<string, string[]>>({});
 
   // Load live profile data from Firestore
   useEffect(() => {
@@ -41,6 +42,7 @@ export function EditProfileScreen() {
         setProfile({ name: u.name, bio: u.bio, location: u.location });
         setOfferedSkills(u.offeredSkills ?? []);
         setWantedSkills(u.wantedSkills ?? []);
+        setAvailability(u.availability ?? {});
       }
     });
   }, [user?.uid]);
@@ -50,7 +52,9 @@ export function EditProfileScreen() {
   
   const [showAddOffer, setShowAddOffer] = useState(false);
   const [showAddWant, setShowAddWant] = useState(false);
-  const [skillToDelete, setSkillToDelete] = useState<{type: 'offer' | 'want', index: number} | null>(null);
+  const [showAddAvailability, setShowAddAvailability] = useState(false);
+  const [newAvailability, setNewAvailability] = useState({ day: "", time: "" });
+  const [skillToDelete, setSkillToDelete] = useState<{type: 'offer' | 'want' | 'availability', index: number | string} | null>(null);
 
   const handleAddSkillOffer = () => {
     if (!newSkillOffer.title || !newSkillOffer.category || !newSkillOffer.description) {
@@ -79,14 +83,35 @@ export function EditProfileScreen() {
     ToastService.success("Skill added!");
   };
 
-  const handleDeleteSkill = () => {
+  const handleAddAvailability = () => {
+    if (!newAvailability.day || !newAvailability.time) {
+      ToastService.error("Missing fields", "Please fill in both day and time");
+      return;
+    }
+    setAvailability((prev) => {
+      const dayArr = prev[newAvailability.day] || [];
+      return { ...prev, [newAvailability.day]: [...dayArr, newAvailability.time] };
+    });
+    setNewAvailability({ day: "", time: "" });
+    setShowAddAvailability(false);
+    ToastService.success("Availability added!");
+  };
+
+  const handleDeleteItem = () => {
     if (!skillToDelete) return;
     if (skillToDelete.type === 'offer') {
       setOfferedSkills(offeredSkills.filter((_, i) => i !== skillToDelete.index));
-    } else {
+    } else if (skillToDelete.type === 'want') {
       setWantedSkills(wantedSkills.filter((_, i) => i !== skillToDelete.index));
+    } else if (skillToDelete.type === 'availability') {
+      const day = skillToDelete.index as string;
+      setAvailability((prev) => {
+        const next = { ...prev };
+        delete next[day];
+        return next;
+      });
     }
-    ToastService.success("Skill removed");
+    ToastService.success("Item removed");
     setSkillToDelete(null);
   };
 
@@ -109,6 +134,7 @@ export function EditProfileScreen() {
         location: profile.location,
         offeredSkills,
         wantedSkills,
+        availability,
       } as any);
       setShowSuccess(true);
       ToastService.success('Profile saved successfully!');
@@ -326,15 +352,66 @@ export function EditProfileScreen() {
           </View>
         </View>
 
+        <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+          <View className="flex-row justify-between items-center mb-4">
+            <Text className="font-semibold text-lg text-slate-900">Weekly Availability</Text>
+            <TouchableOpacity onPress={() => setShowAddAvailability(true)} className="flex-row items-center gap-1">
+              <Plus color="#2563eb" size={16} />
+              <Text className="text-blue-600 font-medium text-sm">Add Time</Text>
+            </TouchableOpacity>
+          </View>
+
+          {showAddAvailability && (
+            <View className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
+              <View className="flex-row justify-between items-center mb-4">
+                <Text className="font-medium text-sm">Add Working Hours</Text>
+                <TouchableOpacity onPress={() => setShowAddAvailability(false)}>
+                  <X color="#9ca3af" size={20} />
+                </TouchableOpacity>
+              </View>
+              <AppInput
+                placeholder="Day (e.g., Monday, Weekends)"
+                value={newAvailability.day}
+                onChangeText={(val) => setNewAvailability({ ...newAvailability, day: val })}
+              />
+              <AppInput
+                placeholder="Time (e.g., 9:00 AM - 5:00 PM)"
+                value={newAvailability.time}
+                onChangeText={(val) => setNewAvailability({ ...newAvailability, time: val })}
+              />
+              <AppButton title="Add Hours" onPress={handleAddAvailability} disabled={!newAvailability.day || !newAvailability.time} />
+            </View>
+          )}
+
+          {Object.entries(availability).map(([day, times]) => (
+            <View key={day} className="flex-row items-start justify-between mb-3 border border-gray-200 p-3 rounded-lg">
+              <View className="flex-1">
+                <Text className="font-medium text-sm text-gray-700 mb-2">{day}</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {times.map((time, idx) => (
+                    <View key={idx} className="bg-green-50 px-3 py-1 rounded-lg">
+                      <Text className="text-sm text-green-700">{time}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => setSkillToDelete({type: 'availability', index: day})} className="p-1 ml-2">
+                <X color="#9ca3af" size={20} />
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+
+
       </ScrollView>
 
       <ConfirmDialog
         visible={!!skillToDelete}
         title="Remove Skill?"
-        message={`Are you sure you want to remove ${skillToDelete?.type === 'offer' ? offeredSkills[skillToDelete.index]?.title : wantedSkills[skillToDelete?.index || 0]?.title}?`}
-        confirmText="Remove Skill"
+        message={`Are you sure you want to remove this item?`}
+        confirmText="Remove"
         cancelText="Cancel"
-        onConfirm={handleDeleteSkill}
+        onConfirm={handleDeleteItem}
         onCancel={() => setSkillToDelete(null)}
       />
     </ScreenWrapper>

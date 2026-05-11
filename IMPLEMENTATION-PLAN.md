@@ -1043,3 +1043,36 @@ Screen  →  useHook()  →  serviceFunction()  →  Firebase SDK
 
 > [!NOTE]
 > **Dark mode**: Prototype has a working dark mode toggle in Settings via `ThemeContext`. The RN app currently forces light mode. The plan keeps light-mode-forced for now and adds the toggle later (already documented in PROJECT-STATUS.md).
+
+---
+
+## 17. Phase 8 — Post-Migration Fixes
+
+These fixes address issues found during the post-migration phase to ensure consistency and real-time data flow.
+
+### 8a. Profile Synchronization (✅ Done)
+- [x] Convert `AuthContext` user fetching to `onSnapshot` for real-time updates.
+- [x] Remove redundant `useEffect` fetching in `ProfileScreen.tsx`.
+- [x] Verify that editing in `EditProfileScreen` reflects immediately in `ProfileScreen`.
+
+### 8b. Dynamic Match Details (✅ Done)
+- [x] Replace hardcoded dummy data in `MatchDetailScreen.tsx`.
+- [x] Implement `useEffect` to fetch user data via `matchId` route param.
+- [x] Add loading indicators for profile fetching.
+- [x] Verify consistency across Search -> MatchDetail flow.
+
+### 8c. Request Logic & Connection Handling (✅ Done)
+- [x] Implement real `sendConnectionRequest` in `MatchDetailScreen.tsx`.
+- [x] Check for existing requests to disable "Connect" button if already sent.
+- [x] Ensure "Rate User" only shows connected users.
+
+### 8d. Profile Enhancements (✅ Done)
+- [x] Remove dummy reviews from `ProfileScreen.tsx` and fetch real ones.
+- [x] Add "Working Hours" (availability) field to `EditProfileScreen.tsx`.
+
+### 8e. Search Refinement (✅ Done)
+- [x] Filter out the current user from search results/recommended matches.
+
+### 8f. Feedback Anonymity (✅ Done)
+- [x] Ensure ratings/feedback are displayed anonymously to the receiver.
+

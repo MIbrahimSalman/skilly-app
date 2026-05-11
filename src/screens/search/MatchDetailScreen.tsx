@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Modal, TextInput, ActivityIndicator } from 'react-native';
 import { ArrowLeft, Star, MapPin, Users, TrendingUp, Send, CheckCircle2, Flag } from 'lucide-react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
@@ -11,6 +11,12 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SearchStackParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
 
+import { getUser } from '../../services/firebase/userService';
+import { getRatingsForUser, RatingDoc } from '../../services/firebase/ratingService';
+import { sendRequest, checkExistingRequest } from '../../services/firebase/requestService';
+import { useAuth } from '../../contexts/AuthContext';
+import { AppUser } from '../../types/models';
+
 type NavigationProp = NativeStackNavigationProp<SearchStackParamList, 'MatchDetail'>;
 type ScreenRouteProp = RouteProp<SearchStackParamList, 'MatchDetail'>;
 
@@ -19,62 +25,40 @@ export function MatchDetailScreen() {
   const route = useRoute<ScreenRouteProp>();
   const { matchId } = route.params;
 
+  const { user: authUser } = useAuth();
+
+  const [userDetail, setUserDetail] = useState<AppUser | null>(null);
+  const [reviews, setReviews] = useState<RatingDoc[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [requestMessage, setRequestMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [requestSent, setRequestSent] = useState(false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+  const [hasExistingRequest, setHasExistingRequest] = useState(false);
 
-  const isConnected = matchId === "2";
+  useEffect(() => {
+    if (matchId) {
+      setIsLoading(true);
+      Promise.all([
+        getUser(matchId),
+        getRatingsForUser(matchId),
+        authUser?.uid ? checkExistingRequest(authUser.uid, matchId) : Promise.resolve(false)
+      ]).then(([user, userReviews, requestExists]) => {
+        if (user) {
+          setUserDetail(user);
+          setReviews(userReviews);
+        }
+        setHasExistingRequest(requestExists);
+        setIsLoading(false);
+      }).catch(() => {
+        ToastService.error("Error", "Could not load profile details.");
+        setIsLoading(false);
+      });
+    }
+  }, [matchId, authUser?.uid]);
 
-  const userDetail = {
-    id: '1',
-    name: "Emma Rodriguez",
-    avatar: "ER",
-    location: "San Francisco, CA",
-    rating: 4.9,
-    totalExchanges: 23,
-    memberSince: "November 2024",
-    matchScore: 95,
-    bio: "Passionate developer and designer with 5+ years of experience. Love teaching and helping others build amazing products. Always eager to learn new creative skills!",
-    offeredSkills: [
-      {
-        title: "React Development",
-        category: "Programming",
-        proficiency: "Advanced",
-        description: "Modern React with hooks, state management, and best practices",
-      },
-      {
-        title: "UI/UX Design",
-        category: "Creative",
-        proficiency: "Advanced",
-        description: "User interface design, prototyping, and design systems",
-      },
-    ],
-    wantedSkills: [
-      { title: "Python Programming", category: "Programming" },
-      { title: "Data Analysis", category: "Programming" },
-      { title: "Photography", category: "Creative" },
-    ],
-    reviews: [
-      {
-        id: '1',
-        from: "John Smith",
-        avatar: "JS",
-        rating: 5,
-        date: "1 week ago",
-        comment: "Emma is an exceptional teacher! Her React lessons were clear, well-structured, and incredibly helpful. Highly recommend!",
-      },
-      {
-        id: '2',
-        from: "Maria Garcia",
-        avatar: "MG",
-        rating: 5,
-        date: "2 weeks ago",
-        comment: "Great experience learning UI design from Emma. Very patient and knowledgeable!",
-      },
-    ],
-  };
+  const isConnected = hasExistingRequest || requestSent; // Simplified for now.
 
   const handleCloseModal = () => {
     if (requestMessage.trim().length > 0 && !requestSent) {
@@ -91,7 +75,8 @@ export function MatchDetailScreen() {
     setRequestMessage("");
   };
 
-  const handleSendRequest = () => {
+  const handleSendRequest = async () => {
+    if (!userDetail || !authUser) return;
     if (!requestMessage.trim()) {
       ToastService.info("Add a personal message", "Including a message increases your chances of getting accepted!");
       return;
@@ -99,18 +84,48 @@ export function MatchDetailScreen() {
 
     setIsSending(true);
 
-    setTimeout(() => {
+    try {
+      const skillToPractice = userDetail.offeredSkills?.[0]?.title || 'General Skill Exchange';
+      await sendRequest(
+        authUser.uid,
+        matchId,
+        requestMessage.trim(),
+        skillToPractice,
+        authUser.name || authUser.username
+      );
+      
       setIsSending(false);
       setRequestSent(true);
+      setHasExistingRequest(true);
       ToastService.success("Connection request sent!", `${userDetail.name} has been notified and will respond soon.`);
 
       setTimeout(() => {
         setShowRequestModal(false);
-        setRequestSent(false);
         setRequestMessage("");
       }, 2000);
-    }, 1500);
+    } catch (error) {
+      setIsSending(false);
+      ToastService.error("Error", "Failed to send connection request. Please try again.");
+    }
   };
+
+  if (isLoading) {
+    return (
+      <ScreenWrapper className="justify-center items-center">
+        <ActivityIndicator size="large" color="#2563EB" />
+      </ScreenWrapper>
+    );
+  }
+
+  if (!userDetail) {
+    return (
+      <ScreenWrapper className="justify-center items-center px-6">
+        <Text className="text-xl font-bold text-slate-900 mb-2">User not found</Text>
+        <Text className="text-gray-600 text-center mb-6">The profile you're looking for doesn't exist or has been removed.</Text>
+        <AppButton title="Go Back" onPress={() => navigation.goBack()} />
+      </ScreenWrapper>
+    );
+  }
 
   return (
     <ScreenWrapper>
@@ -167,7 +182,7 @@ export function MatchDetailScreen() {
                 <View className="flex-row items-center gap-2">
                   <View className="flex-row items-center gap-1">
                     <Star color="#eab308" size={18} fill="#eab308" />
-                    <Text className="font-semibold text-yellow-500">{userDetail.rating}</Text>
+                    <Text className="font-semibold text-yellow-500">{userDetail.rating.toFixed(1)}</Text>
                   </View>
                   <Text className="text-sm text-gray-600">Rating</Text>
                 </View>
@@ -177,13 +192,6 @@ export function MatchDetailScreen() {
                     <Text className="font-semibold text-blue-600">{userDetail.totalExchanges}</Text>
                   </View>
                   <Text className="text-sm text-gray-600">Exchanges</Text>
-                </View>
-                <View className="flex-row items-center gap-2">
-                  <View className="flex-row items-center gap-1">
-                    <TrendingUp color="#16a34a" size={18} />
-                    <Text className="font-semibold text-green-600">{userDetail.matchScore}%</Text>
-                  </View>
-                  <Text className="text-sm text-gray-600">Match</Text>
                 </View>
               </View>
             </View>
@@ -220,30 +228,37 @@ export function MatchDetailScreen() {
           </View>
 
           <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-            <Text className="font-semibold text-lg mb-4 text-slate-900">Reviews ({userDetail.reviews.length})</Text>
-            {userDetail.reviews.map((review, index) => (
-              <View key={review.id} className={`pb-4 ${index !== userDetail.reviews.length - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
-                <View className="flex-row items-start gap-3">
-                  <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center">
-                    <Text className="text-blue-600 font-semibold">{review.avatar}</Text>
-                  </View>
-                  <View className="flex-1">
-                    <View className="flex-row justify-between items-start mb-1">
-                      <View>
-                        <Text className="font-medium text-sm text-slate-900">{review.from}</Text>
-                        <Text className="text-xs text-gray-500">{review.date}</Text>
-                      </View>
-                      <View className="flex-row">
-                        {[...Array(review.rating)].map((_, i) => (
-                          <Star key={i} color="#facc15" size={14} fill="#facc15" />
-                        ))}
-                      </View>
+            <Text className="font-semibold text-lg mb-4 text-slate-900">Reviews ({reviews.length})</Text>
+            {reviews.length > 0 ? (
+              reviews.map((review, index) => (
+                <View key={review.id} className={`pb-4 ${index !== reviews.length - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
+                  <View className="flex-row items-start gap-3">
+                    <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center">
+                      <Text className="text-blue-600 font-semibold">{review.fromUserName.slice(0, 2).toUpperCase()}</Text>
                     </View>
-                    <Text className="text-sm text-gray-700 leading-relaxed">{review.comment}</Text>
+                    <View className="flex-1">
+                      <View className="flex-row justify-between items-start mb-1">
+                        <View>
+                          <Text className="font-medium text-sm text-slate-900">{review.fromUserName}</Text>
+                          <Text className="text-xs text-gray-500">{review.createdAt.toLocaleDateString()}</Text>
+                        </View>
+                        <View className="flex-row">
+                          {[...Array(review.rating)].map((_, i) => (
+                            <Star key={i} color="#facc15" size={14} fill="#facc15" />
+                          ))}
+                        </View>
+                      </View>
+                      <Text className="text-sm text-gray-700 leading-relaxed mb-1">{review.comment}</Text>
+                      <Text className="text-xs text-gray-500">For: {review.skill}</Text>
+                    </View>
                   </View>
                 </View>
+              ))
+            ) : (
+              <View className="py-4 items-center">
+                <Text className="text-gray-500 text-sm">No reviews yet for this user.</Text>
               </View>
-            ))}
+            )}
           </View>
         </View>
       </ScrollView>

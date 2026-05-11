@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SearchStackParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
 import { searchUsers, SearchResult } from '../../services/firebase/searchService';
+import { useAuth } from '../../contexts/AuthContext';
 
 type NavigationProp = NativeStackNavigationProp<SearchStackParamList, 'SearchMain'>;
 
@@ -37,11 +38,13 @@ export function SearchScreen() {
     });
   }, []);
 
+  const { user } = useAuth();
+  
   // Debounced Firestore fetch on filter/query change
   useEffect(() => {
     const timer = setTimeout(() => fetchResults(), 400);
     return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory, selectedProficiency]);
+  }, [searchQuery, selectedCategory, selectedProficiency, user?.uid]);
 
   const fetchResults = async () => {
     setIsLoading(true);
@@ -51,7 +54,9 @@ export function SearchScreen() {
         category: selectedCategory === 'All Categories' ? undefined : selectedCategory,
         proficiency: selectedProficiency === 'All Levels' ? undefined : selectedProficiency,
       });
-      setResults(data);
+      // Filter out the current user
+      const filtered = user?.uid ? data.filter(u => u.uid !== user.uid) : data;
+      setResults(filtered);
     } catch {
       ToastService.error('Search failed', 'Could not load results. Check your connection.');
     } finally {

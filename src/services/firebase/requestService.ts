@@ -54,6 +54,20 @@ export async function sendRequest(
 }
 
 // ---------------------------------------------------------------------------
+// Check if a connection request already exists between two users
+// ---------------------------------------------------------------------------
+export async function checkExistingRequest(fromUserId: string, toUserId: string): Promise<boolean> {
+  const q = query(
+    collection(db, 'connectionRequests'),
+    where('fromUserId', '==', fromUserId),
+    where('toUserId', '==', toUserId)
+  );
+  
+  const snapshot = await getDocs(q);
+  return !snapshot.empty;
+}
+
+// ---------------------------------------------------------------------------
 // Subscribe to incoming requests for a user (real-time)
 // Returns an unsubscribe function — call it in useEffect cleanup
 // ---------------------------------------------------------------------------
@@ -117,4 +131,47 @@ export async function updateRequestStatus(
       unreadCount: { [fromUserId]: 0, [toUserId]: 0 },
     });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Get accepted connections for a user
+// ---------------------------------------------------------------------------
+export async function getAcceptedConnections(uid: string): Promise<ConnectionRequest[]> {
+  // Fetch where the user sent the request and it was accepted
+  const qFrom = query(
+    collection(db, 'connectionRequests'),
+    where('fromUserId', '==', uid),
+    where('status', '==', 'accepted')
+  );
+  
+  // Fetch where the user received the request and it was accepted
+  const qTo = query(
+    collection(db, 'connectionRequests'),
+    where('toUserId', '==', uid),
+    where('status', '==', 'accepted')
+  );
+
+  const [snapFrom, snapTo] = await Promise.all([getDocs(qFrom), getDocs(qTo)]);
+  
+  const results: ConnectionRequest[] = [];
+  
+  const processDoc = (d: any) => {
+    const data = d.data();
+    results.push({
+      id: d.id,
+      fromUserId: data.fromUserId,
+      toUserId: data.toUserId,
+      fromUserName: data.fromUserName ?? 'Unknown',
+      fromUserAvatar: (data.fromUserName ?? 'UN').slice(0, 2).toUpperCase(),
+      message: data.message ?? '',
+      skill: data.skill ?? '',
+      status: data.status,
+      createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
+    });
+  };
+
+  snapFrom.forEach(processDoc);
+  snapTo.forEach(processDoc);
+
+  return results.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }

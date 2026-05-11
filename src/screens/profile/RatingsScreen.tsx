@@ -1,4 +1,5 @@
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Star, Award, ArrowLeft } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -6,32 +7,51 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ScreenWrapper } from '../../components/ui/ScreenWrapper';
 import { Avatar } from '../../components/ui/Avatar';
 import { ProfileStackParamList } from '../../types/navigation';
+import { useAuth } from '../../contexts/AuthContext';
+import { getRatingsForUser, getGivenRatingsForUser, RatingDoc } from '../../services/firebase/ratingService';
 
 type NavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'Ratings'>;
 
-const receivedRatings = [
-  { id: '1', rating: 5, date: "2 weeks ago", comment: "Alex is an amazing teacher! Very patient and knowledgeable about web development. Learned so much in our sessions.", skill: "Web Development" },
-  { id: '2', rating: 5, date: "1 month ago", comment: "Great Spanish lessons! Alex made learning fun and practical. Highly recommend for anyone wanting to learn Spanish.", skill: "Spanish Language" },
-  { id: '3', rating: 4, date: "2 months ago", comment: "Really helpful photography tips and techniques. Would definitely exchange skills again!", skill: "Photography" },
-];
-
-const givenRatings = [
-  { id: '1', to: "Sarah Chen", avatar: "SC", rating: 5, date: "2 weeks ago", comment: "Excellent Python teacher. Clear explanations and very helpful examples.", skill: "Python Programming" },
-  { id: '2', to: "James Wilson", avatar: "JW", rating: 5, date: "3 weeks ago", comment: "Great guitar instructor! Very patient and encouraging.", skill: "Guitar Basics" },
-];
-
-const ratingDistribution = [
-  { stars: 5, count: 12 },
-  { stars: 4, count: 4 },
-  { stars: 3, count: 2 },
-  { stars: 2, count: 0 },
-  { stars: 1, count: 0 },
-];
-
 export function RatingsScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const averageRating = 4.8;
-  const totalRatings = receivedRatings.length; // usually more
+  const { user } = useAuth();
+  const [receivedRatings, setReceivedRatings] = useState<RatingDoc[]>([]);
+  const [givenRatings, setGivenRatings] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    
+    setIsLoading(true);
+    Promise.all([
+      getRatingsForUser(user.uid),
+      getGivenRatingsForUser(user.uid)
+    ]).then(([received, given]) => {
+      setReceivedRatings(received);
+      setGivenRatings(given);
+      setIsLoading(false);
+    }).catch(() => {
+      setIsLoading(false);
+    });
+  }, [user?.uid]);
+
+  const averageRating = user?.rating ?? 0;
+  const totalRatings = receivedRatings.length;
+
+  const distribution = [5, 4, 3, 2, 1].map(stars => ({
+    stars,
+    count: receivedRatings.filter(r => Math.round(r.rating) === stars).length
+  }));
+
+  if (isLoading) {
+    return (
+      <ScreenWrapper>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#2563eb" />
+        </View>
+      </ScreenWrapper>
+    );
+  }
 
   return (
     <ScreenWrapper>
@@ -46,22 +66,22 @@ export function RatingsScreen() {
         <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6 shadow-sm">
           <View className="flex-row items-start gap-6 mb-6">
             <View className="items-center">
-              <Text className="text-5xl font-bold text-gray-900 mb-1">{averageRating}</Text>
+              <Text className="text-5xl font-bold text-gray-900 mb-1">{averageRating.toFixed(1)}</Text>
               <View className="flex-row items-center mb-1">
                 {[1, 2, 3, 4, 5].map((star) => (
-                  <Star
-                    key={star}
-                    color={star <= Math.round(averageRating) ? "#facc15" : "#d1d5db"}
-                    fill={star <= Math.round(averageRating) ? "#facc15" : "transparent"}
-                    size={20}
-                  />
+                   <Star
+                     key={star}
+                     color={star <= Math.round(averageRating) ? "#facc15" : "#d1d5db"}
+                     fill={star <= Math.round(averageRating) ? "#facc15" : "transparent"}
+                     size={20}
+                   />
                 ))}
               </View>
-              <Text className="text-sm text-gray-600">18 reviews</Text>
+              <Text className="text-sm text-gray-600">{totalRatings} review{totalRatings !== 1 ? 's' : ''}</Text>
             </View>
-
+ 
             <View className="flex-1">
-              {ratingDistribution.map((item) => (
+              {distribution.map((item) => (
                 <View key={item.stars} className="flex-row items-center gap-2 mb-1.5">
                   <View className="flex-row items-center gap-1 w-8 justify-end">
                     <Text className="text-sm text-gray-700">{item.stars}</Text>
@@ -70,7 +90,7 @@ export function RatingsScreen() {
                   <View className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
                     <View 
                       className="h-full bg-yellow-400" 
-                      style={{ width: `${(item.count / 18) * 100}%` }} 
+                      style={{ width: totalRatings > 0 ? `${(item.count / totalRatings) * 100}%` : '0%' }} 
                     />
                   </View>
                   <Text className="text-xs text-gray-600 w-4 text-right">{item.count}</Text>
@@ -78,78 +98,86 @@ export function RatingsScreen() {
               ))}
             </View>
           </View>
-
-          <View className="flex-row items-center justify-center gap-2 p-4 bg-blue-50 rounded-lg">
-            <Award color="#2563eb" size={20} />
-            <Text className="text-sm text-blue-800 font-medium text-center">
-              Great work! Your rating is higher than 85% of users.
-            </Text>
-          </View>
-        </View>
-
-        <View className="mb-6">
-          <View className="flex-row items-center justify-between mb-4">
-            <Text className="font-semibold text-slate-900 text-lg">Received Reviews</Text>
-            <View className="bg-blue-50 px-2 py-1 rounded-lg">
-              <Text className="text-[10px] text-blue-800 font-bold uppercase">Anonymous</Text>
+ 
+          {averageRating >= 4.5 && (
+            <View className="flex-row items-center justify-center gap-2 p-4 bg-blue-50 rounded-lg">
+              <Award color="#2563eb" size={20} />
+              <Text className="text-sm text-blue-800 font-medium text-center">
+                Great work! You have an exceptional rating.
+              </Text>
             </View>
-          </View>
-          
+          )}
+        </View>
+ 
+        <View className="mb-6">
+          <Text className="font-semibold text-slate-900 text-lg mb-4">Received Reviews</Text>
           <View className="space-y-3">
-            {receivedRatings.map((review) => (
-              <View key={review.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm mb-3">
-                <View className="flex-row items-start gap-3">
-                  <Avatar initials="?" size="md" />
-                  <View className="flex-1">
-                    <View className="flex-row justify-between items-start mb-1">
-                      <View>
-                        <Text className="font-medium text-gray-700">Anonymous User</Text>
-                        <Text className="text-xs text-gray-500">{review.date}</Text>
+            {receivedRatings.length > 0 ? (
+              receivedRatings.map((review) => (
+                <View key={review.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm mb-3">
+                  <View className="flex-row items-start gap-3">
+                    <Avatar initials={review.fromUserName.slice(0, 2).toUpperCase()} size="md" />
+                    <View className="flex-1">
+                      <View className="flex-row justify-between items-start mb-1">
+                        <View>
+                          <Text className="font-medium text-slate-900">{review.fromUserName}</Text>
+                          <Text className="text-xs text-gray-500">{review.createdAt.toLocaleDateString()}</Text>
+                        </View>
+                        <View className="flex-row items-center">
+                          {[...Array(review.rating)].map((_, i) => (
+                            <Star key={i} color="#facc15" fill="#facc15" size={14} />
+                          ))}
+                        </View>
                       </View>
-                      <View className="flex-row items-center">
-                        {[...Array(review.rating)].map((_, i) => (
-                          <Star key={i} color="#facc15" fill="#facc15" size={14} />
-                        ))}
+                      <Text className="text-sm text-gray-700 mb-2 leading-tight">{review.comment}</Text>
+                      <View className="bg-gray-100 self-start px-2 py-1 rounded-full">
+                        <Text className="text-xs text-gray-700 font-medium">{review.skill}</Text>
                       </View>
-                    </View>
-                    <Text className="text-sm text-gray-700 mb-2 leading-tight">{review.comment}</Text>
-                    <View className="bg-gray-100 self-start px-2 py-1 rounded-full">
-                      <Text className="text-xs text-gray-700 font-medium">{review.skill}</Text>
                     </View>
                   </View>
                 </View>
+              ))
+            ) : (
+              <View className="bg-white rounded-xl border border-gray-200 p-6 items-center">
+                <Text className="text-gray-500">No reviews received yet.</Text>
               </View>
-            ))}
+            )}
           </View>
         </View>
-
+ 
         <View className="mb-6">
           <Text className="font-semibold text-slate-900 text-lg mb-4">Given Reviews</Text>
           <View className="space-y-3">
-            {givenRatings.map((review) => (
-              <View key={review.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm mb-3">
-                <View className="flex-row items-start gap-3">
-                  <Avatar initials={review.avatar} size="md" />
-                  <View className="flex-1">
-                    <View className="flex-row justify-between items-start mb-1">
-                      <View>
-                        <Text className="font-medium text-slate-900">{review.to}</Text>
-                        <Text className="text-xs text-gray-500">{review.date}</Text>
+            {givenRatings.length > 0 ? (
+              givenRatings.map((review) => (
+                <View key={review.id} className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm mb-3">
+                  <View className="flex-row items-start gap-3">
+                    <Avatar initials={(review.toUserName || '??').slice(0, 2).toUpperCase()} size="md" />
+                    <View className="flex-1">
+                      <View className="flex-row justify-between items-start mb-1">
+                        <View>
+                          <Text className="font-medium text-slate-900">{review.toUserName || 'Unknown'}</Text>
+                          <Text className="text-xs text-gray-500">{review.createdAt.toLocaleDateString()}</Text>
+                        </View>
+                        <View className="flex-row items-center">
+                          {[...Array(review.rating)].map((_, i) => (
+                            <Star key={i} color="#facc15" fill="#facc15" size={14} />
+                          ))}
+                        </View>
                       </View>
-                      <View className="flex-row items-center">
-                        {[...Array(review.rating)].map((_, i) => (
-                          <Star key={i} color="#facc15" fill="#facc15" size={14} />
-                        ))}
+                      <Text className="text-sm text-gray-700 mb-2 leading-tight">{review.comment}</Text>
+                      <View className="bg-gray-100 self-start px-2 py-1 rounded-full">
+                        <Text className="text-xs text-gray-700 font-medium">{review.skill}</Text>
                       </View>
-                    </View>
-                    <Text className="text-sm text-gray-700 mb-2 leading-tight">{review.comment}</Text>
-                    <View className="bg-gray-100 self-start px-2 py-1 rounded-full">
-                      <Text className="text-xs text-gray-700 font-medium">{review.skill}</Text>
                     </View>
                   </View>
                 </View>
+              ))
+            ) : (
+              <View className="bg-white rounded-xl border border-gray-200 p-6 items-center">
+                <Text className="text-gray-500">No reviews given yet.</Text>
               </View>
-            ))}
+            )}
           </View>
         </View>
       </ScrollView>
