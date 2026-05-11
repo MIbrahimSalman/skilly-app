@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 
 import { auth, db } from '../services/firebase';
 import {
@@ -66,23 +66,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [isLoading, setIsLoading] = useState(true); // Start true — resolving auth state
 
-  // Subscribe to Firebase auth state. This fires immediately on every app start,
-  // persisting the session across restarts without any manual token management.
+  // Subscribe to Firebase auth state and user document.
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+    let unsubscribeUserDoc: (() => void) | null = null;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
 
-      if (fbUser) {
-        const appUser = await fetchAppUser(fbUser);
-        setUser(appUser);
-      } else {
-        setUser(null);
+      // Clean up previous user doc listener if it exists
+      if (unsubscribeUserDoc) {
+        unsubscribeUserDoc();
+        unsubscribeUserDoc = null;
       }
 
-      setIsLoading(false);
+      if (fbUser) {
+        // Set up real-time listener for the user's Firestore document
+        unsubscribeUserDoc = onSnapshot(doc(db, 'users', fbUser.uid), (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            const appUser = {
+              uid: fbUser.uid,
+              email: fbUser.email ?? '',
+              username: data.username ?? '',
+              name: data.name ?? data.username ?? '',
+              bio: data.bio ?? '',
+              location: data.location ?? '',
+              avatar: (data.name ?? data.username ?? '??').slice(0, 2).toUpperCase(),
+              avatarUrl: data.avatarUrl ?? null,
+              offeredSkills: data.offeredSkills ?? [],
+              wantedSkills: data.wantedSkills ?? [],
+              availability: data.availability ?? {},
+              rating: data.rating ?? 0,
+              totalExchanges: data.totalExchanges ?? 0,
+              memberSince: data.createdAt?.toDate
+                ? data.createdAt.toDate().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                : '2025',
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
+            } as AppUser;
+            setUser(appUser);
+          } else {
+            setUser(null);
+          }
+          setIsLoading(false);
+        });
+      } else {
+        setUser(null);
+        setIsLoading(false);
+      }
     });
 
-    return unsubscribe; // Cleanup listener on unmount
+    return () => {
+      unsubscribeAuth();
+      if (unsubscribeUserDoc) unsubscribeUserDoc();
+    };
   }, []);
 
   // ---------------------------------------------------------------------------

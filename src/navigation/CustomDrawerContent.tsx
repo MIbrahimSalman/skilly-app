@@ -28,8 +28,8 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
 
   const menuItems = [
     { route: 'AppTabs', icon: Home, label: 'Home' },
-    { route: 'ConnectionRequests', icon: UserPlus, label: 'Connection Requests', badge: 5 },
-    { route: 'Sessions', icon: Calendar, label: 'My Sessions', badge: 2 },
+    { route: 'ConnectionRequests', icon: UserPlus, label: 'Connection Requests' },
+    { route: 'Sessions', icon: Calendar, label: 'My Sessions' },
     { route: 'ContentLibrary', icon: Library, label: 'Content Library' },
     { route: 'UploadContent', icon: Upload, label: 'Upload Content' },
     { route: 'RateUser', icon: Star, label: 'Rate User' },
@@ -66,7 +66,7 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
             <User color="#2563EB" size={32} />
           </View>
           <View className="flex-1">
-            <Text className="font-bold text-lg text-white">{user?.username || 'Alex Johnson'}</Text>
+            <Text className="font-bold text-lg text-white">{user?.name || user?.username || 'User'}</Text>
             <Text className="text-blue-100 text-sm">View Profile</Text>
           </View>
         </TouchableOpacity>
@@ -75,17 +75,17 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
           <View className="bg-white/10 rounded-lg p-3 items-center flex-1 mr-2 border border-white/20">
             <View className="flex-row items-center justify-center mb-1">
               <Star color="#fde047" fill="#fde047" size={16} />
-              <Text className="text-lg font-bold text-white ml-1">4.8</Text>
+              <Text className="text-lg font-bold text-white ml-1">{user?.rating?.toFixed(1) || '0.0'}</Text>
             </View>
             <Text className="text-xs text-blue-100">Rating</Text>
           </View>
           <View className="bg-white/10 rounded-lg p-3 items-center flex-1 mr-2 border border-white/20">
-            <Text className="text-lg font-bold text-white mb-1">5</Text>
-            <Text className="text-xs text-blue-100">Active</Text>
+            <Text className="text-lg font-bold text-white mb-1">{user?.totalExchanges || 0}</Text>
+            <Text className="text-xs text-blue-100">Exchanges</Text>
           </View>
           <View className="bg-white/10 rounded-lg p-3 items-center flex-1 border border-white/20">
-            <Text className="text-lg font-bold text-white mb-1">18</Text>
-            <Text className="text-xs text-blue-100">Total</Text>
+            <Text className="text-lg font-bold text-white mb-1">Active</Text>
+            <Text className="text-xs text-blue-100">Status</Text>
           </View>
         </View>
       </LinearGradient>
@@ -108,11 +108,6 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
               <Text className={`flex-1 ml-4 font-medium ${isActive ? 'text-blue-600' : 'text-gray-700'}`}>
                 {item.label}
               </Text>
-              {item.badge && (
-                <View className="bg-red-500 px-2 py-0.5 rounded-full">
-                  <Text className="text-white text-xs font-bold">{item.badge}</Text>
-                </View>
-              )}
             </TouchableOpacity>
           );
         })}

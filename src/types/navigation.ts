@@ -44,7 +44,7 @@ export type DrawerParamList = {
   ConnectionRequests: undefined;
   ContentLibrary: undefined;
   UploadContent: undefined;
-  RateUser: { userId: string, sessionId?: string };
+  RateUser: { userId?: string, sessionId?: string };
   Settings: undefined;
   ReportUser: { userId: string };
   FAQ: undefined;

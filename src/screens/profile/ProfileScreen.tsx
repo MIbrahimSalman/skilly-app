@@ -11,6 +11,7 @@ import { ProfileStackParamList, DrawerParamList } from '../../types/navigation';
 import { useAuth } from '../../contexts/AuthContext';
 import { AppUser } from '../../types/models';
 import { getUser } from '../../services/firebase/userService';
+import { getRatingsForUser, RatingDoc } from '../../services/firebase/ratingService';
 
 type NavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'ProfileMain'> & DrawerNavigationProp<DrawerParamList>;
 
@@ -19,39 +20,24 @@ export function ProfileScreen() {
   const { signOut, user: authUser } = useAuth();
 
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
-  const [profile, setProfile] = useState<AppUser | null>(null);
+  const [recentReviews, setRecentReviews] = useState<RatingDoc[]>([]);
+  const [isReviewsLoading, setIsReviewsLoading] = useState(true);
 
-  // Load full Firestore profile (includes offeredSkills, wantedSkills, availability, etc.)
+  // Fetch real reviews for the current user
   useEffect(() => {
     if (authUser?.uid) {
-      getUser(authUser.uid).then((u) => {
-        if (u) setProfile(u);
+      setIsReviewsLoading(true);
+      getRatingsForUser(authUser.uid).then((reviews) => {
+        // Just take the first 3 for the profile summary
+        setRecentReviews(reviews.slice(0, 3));
+        setIsReviewsLoading(false);
+      }).catch(() => {
+        setIsReviewsLoading(false);
       });
     }
   }, [authUser?.uid]);
 
-  const displayProfile = profile ?? authUser;
-
-  const recentReviews = [
-    {
-      id: '1',
-      from: "Sarah Chen",
-      avatar: "SC",
-      rating: 5,
-      date: "2 weeks ago",
-      comment: "Alex is an amazing teacher! Very patient and knowledgeable about web development. Learned so much in our sessions.",
-      skill: "Web Development",
-    },
-    {
-      id: '2',
-      from: "Michael Torres",
-      avatar: "MT",
-      rating: 5,
-      date: "1 month ago",
-      comment: "Great Spanish lessons! Alex made learning fun and practical. Highly recommend for anyone wanting to learn Spanish.",
-      skill: "Spanish Language",
-    },
-  ];
+  const displayProfile = authUser;
 
   const handleSignOut = async () => {
     setShowSignOutConfirm(false);
@@ -178,30 +164,40 @@ export function ProfileScreen() {
                 <Text className="text-blue-600 font-medium text-sm">View all</Text>
               </TouchableOpacity>
             </View>
-            {recentReviews.map((review, index) => (
-              <View key={review.id} className={`pb-4 ${index !== recentReviews.length - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
-                <View className="flex-row items-start gap-3">
-                  <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center">
-                    <Text className="text-blue-600 font-semibold">{review.avatar}</Text>
-                  </View>
-                  <View className="flex-1">
-                    <View className="flex-row justify-between items-start mb-1">
-                      <View>
-                        <Text className="font-medium text-sm text-slate-900">{review.from}</Text>
-                        <Text className="text-xs text-gray-500">{review.date}</Text>
-                      </View>
-                      <View className="flex-row">
-                        {[...Array(review.rating)].map((_, i) => (
-                          <Star key={i} color="#facc15" size={14} fill="#facc15" />
-                        ))}
-                      </View>
+            {isReviewsLoading ? (
+               <View className="py-4 items-center">
+                 <Text className="text-gray-500 text-sm">Loading reviews...</Text>
+               </View>
+            ) : recentReviews.length > 0 ? (
+              recentReviews.map((review, index) => (
+                <View key={review.id} className={`pb-4 ${index !== recentReviews.length - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
+                  <View className="flex-row items-start gap-3">
+                    <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center">
+                      <Text className="text-blue-600 font-semibold">{review.fromUserName.slice(0, 2).toUpperCase()}</Text>
                     </View>
-                    <Text className="text-sm text-gray-700 leading-relaxed mb-1">{review.comment}</Text>
-                    <Text className="text-xs text-gray-500">For: {review.skill}</Text>
+                    <View className="flex-1">
+                      <View className="flex-row justify-between items-start mb-1">
+                        <View>
+                          <Text className="font-medium text-sm text-slate-900">{review.fromUserName}</Text>
+                          <Text className="text-xs text-gray-500">{review.createdAt.toLocaleDateString()}</Text>
+                        </View>
+                        <View className="flex-row">
+                          {[...Array(review.rating)].map((_, i) => (
+                            <Star key={i} color="#facc15" size={14} fill="#facc15" />
+                          ))}
+                        </View>
+                      </View>
+                      <Text className="text-sm text-gray-700 leading-relaxed mb-1">{review.comment}</Text>
+                      <Text className="text-xs text-gray-500">For: {review.skill}</Text>
+                    </View>
                   </View>
                 </View>
+              ))
+            ) : (
+              <View className="py-4 items-center">
+                <Text className="text-gray-500 text-sm">No reviews yet.</Text>
               </View>
-            ))}
+            )}
           </View>
 
           <TouchableOpacity

@@ -93,3 +93,32 @@ export async function getRatingsForUser(uid: string): Promise<RatingDoc[]> {
     })
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
+
+// ---------------------------------------------------------------------------
+// Get all ratings given by a specific user
+// ---------------------------------------------------------------------------
+export async function getGivenRatingsForUser(uid: string): Promise<RatingDoc[]> {
+  const q = query(
+    collection(db, 'ratings'),
+    where('fromUserId', '==', uid),
+  );
+
+  const snapshot = await getDocs(q);
+  return snapshot.docs
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        sessionId: data.sessionId ?? '',
+        fromUserId: data.fromUserId ?? '',
+        fromUserName: data.fromUserName ?? 'Unknown',
+        toUserId: data.toUserId ?? '',
+        toUserName: data.toUserName ?? 'Unknown',
+        rating: data.rating ?? 0,
+        comment: data.comment ?? '',
+        skill: data.skill ?? '',
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
+      } as any;
+    })
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
