@@ -9,6 +9,7 @@ import { AppInput } from '../../components/ui/AppInput';
 import { AppButton } from '../../components/ui/AppButton';
 import { AuthStackParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
+import { firebaseSendPasswordReset, getAuthErrorMessage } from '../../services/firebase/authService';
 
 type NavigationProp = NativeStackNavigationProp<AuthStackParamList, 'ForgotPassword'>;
 
@@ -26,7 +27,7 @@ export function ForgotPasswordScreen() {
     return "";
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const emailError = validateEmail(email);
     if (emailError) {
       setError(emailError);
@@ -34,11 +35,16 @@ export function ForgotPasswordScreen() {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      await firebaseSendPasswordReset(email);
       setShowSuccess(true);
-      ToastService.success("Reset link sent");
-    }, 1500);
+      ToastService.success('Reset link sent', 'Check your inbox');
+    } catch (err: any) {
+      const errorCode = err?.code ?? '';
+      setError(getAuthErrorMessage(errorCode));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   if (showSuccess) {

@@ -10,6 +10,7 @@ import { AppInput } from '../../components/ui/AppInput';
 import { AppButton } from '../../components/ui/AppButton';
 import { AuthStackParamList } from '../../types/navigation';
 import { useAuth } from '../../contexts/AuthContext';
+import { getAuthErrorMessage } from '../../services/firebase/authService';
 
 type NavigationProp = NativeStackNavigationProp<AuthStackParamList, 'Login'>;
 
@@ -76,24 +77,24 @@ export function LoginScreen() {
     setIsLoading(true);
 
     try {
-      const isValidCredentials = email === "demo@skilly.com" && password === "Demo123";
+      await signIn(email, password);
+      // onAuthStateChanged in AuthContext handles navigation automatically
+    } catch (err: any) {
+      const newFailedAttempts = failedAttempts + 1;
+      setFailedAttempts(newFailedAttempts);
 
-      if (!isValidCredentials) {
-        const newFailedAttempts = failedAttempts + 1;
-        setFailedAttempts(newFailedAttempts);
+      const errorCode = err?.code ?? '';
 
-        if (newFailedAttempts >= 5) {
-          setIsLocked(true);
-          setLockTimeRemaining(900);
-          setError("Account locked for 15 minutes due to too many failed attempts.");
-        } else {
-          setError(`Incorrect email or password. ${5 - newFailedAttempts} attempt(s) remaining.`);
-        }
+      if (newFailedAttempts >= 5 || errorCode === 'auth/too-many-requests') {
+        setIsLocked(true);
+        setLockTimeRemaining(900);
+        setError('Account locked for 15 minutes due to too many failed attempts.');
       } else {
-        await signIn(email, password);
+        setError(
+          getAuthErrorMessage(errorCode) +
+          (newFailedAttempts >= 3 ? ` ${5 - newFailedAttempts} attempt(s) remaining.` : '')
+        );
       }
-    } catch (err) {
-      setError("An error occurred during login.");
     } finally {
       setIsLoading(false);
     }
@@ -119,12 +120,6 @@ export function LoginScreen() {
         {/* Login Form */}
         <View className="bg-white rounded-3xl p-8 shadow-lg shadow-black/5 border border-gray-100">
           <Text className="text-2xl font-semibold mb-6 text-slate-900">Welcome back</Text>
-
-          <View className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-6">
-            <Text className="text-sm text-blue-800">
-              <Text className="font-bold">Demo Credentials:</Text> email: demo@skilly.com | password: Demo123
-            </Text>
-          </View>
 
           {error ? (
             <View className="flex-row items-start gap-3 bg-red-50 border-2 border-red-300 px-4 py-3 rounded-xl mb-4">

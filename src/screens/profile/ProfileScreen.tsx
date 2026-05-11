@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { Star, MapPin, Calendar, Award, Edit2, Settings, LogOut, BadgeCheck } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -9,19 +9,28 @@ import { ScreenWrapper } from '../../components/ui/ScreenWrapper';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { ProfileStackParamList, DrawerParamList } from '../../types/navigation';
 import { useAuth } from '../../contexts/AuthContext';
-import { mockUser } from '../../data/mock';
+import { AppUser } from '../../types/models';
+import { getUser } from '../../services/firebase/userService';
 
 type NavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'ProfileMain'> & DrawerNavigationProp<DrawerParamList>;
 
 export function ProfileScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { signOut, user } = useAuth();
-  
-  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const { signOut, user: authUser } = useAuth();
 
-  // We use mockUser since the real user profile logic isn't fully connected yet, 
-  // but we can fall back to user context if available.
-  const profile = user || mockUser;
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [profile, setProfile] = useState<AppUser | null>(null);
+
+  // Load full Firestore profile (includes offeredSkills, wantedSkills, availability, etc.)
+  useEffect(() => {
+    if (authUser?.uid) {
+      getUser(authUser.uid).then((u) => {
+        if (u) setProfile(u);
+      });
+    }
+  }, [authUser?.uid]);
+
+  const displayProfile = profile ?? authUser;
 
   const recentReviews = [
     {
@@ -49,6 +58,8 @@ export function ProfileScreen() {
     await signOut();
   };
 
+  const p = displayProfile;
+
   return (
     <ScreenWrapper>
       <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
@@ -58,7 +69,7 @@ export function ProfileScreen() {
             <View className="px-6 pb-6">
               <View className="flex-row justify-between items-start -mt-12 mb-4">
                 <View className="w-24 h-24 bg-orange-400 rounded-full border-4 border-white items-center justify-center">
-                  <Text className="text-white font-bold text-2xl">{profile.avatar || 'AM'}</Text>
+                  <Text className="text-white font-bold text-2xl">{p?.avatar || '??'}</Text>
                 </View>
                 <View className="flex-row gap-2 mt-14">
                   <TouchableOpacity
@@ -79,34 +90,34 @@ export function ProfileScreen() {
 
               <View className="mb-4">
                 <View className="flex-row items-center gap-2 mb-1">
-                  <Text className="text-2xl font-semibold text-slate-900">{profile.name}</Text>
+                  <Text className="text-2xl font-semibold text-slate-900">{p?.name}</Text>
                   <BadgeCheck color="#3b82f6" size={24} />
                 </View>
                 <View className="flex-row flex-wrap gap-4 mb-3">
                   <View className="flex-row items-center gap-1">
                     <MapPin color="#4b5563" size={14} />
-                    <Text className="text-sm text-gray-600">{profile.location || 'Unknown location'}</Text>
+                    <Text className="text-sm text-gray-600">{p?.location || 'Unknown location'}</Text>
                   </View>
                   <View className="flex-row items-center gap-1">
                     <Calendar color="#4b5563" size={14} />
-                    <Text className="text-sm text-gray-600">Member since {profile.memberSince || '2025'}</Text>
+                    <Text className="text-sm text-gray-600">Member since {p?.memberSince || '2025'}</Text>
                   </View>
                 </View>
-                <Text className="text-gray-700 leading-relaxed">{profile.bio}</Text>
+                <Text className="text-gray-700 leading-relaxed">{p?.bio}</Text>
               </View>
 
               <View className="flex-row gap-6">
                 <View className="flex-row items-center gap-2">
                   <View className="flex-row items-center gap-1 text-yellow-500">
                     <Star color="#eab308" size={18} fill="#eab308" />
-                    <Text className="font-semibold text-yellow-500">{profile.rating}</Text>
+                    <Text className="font-semibold text-yellow-500">{p?.rating?.toFixed(1)}</Text>
                   </View>
                   <Text className="text-sm text-gray-600">Rating</Text>
                 </View>
                 <View className="flex-row items-center gap-2">
                   <View className="flex-row items-center gap-1">
                     <Award color="#2563eb" size={18} />
-                    <Text className="font-semibold text-blue-600">{profile.totalExchanges}</Text>
+                    <Text className="font-semibold text-blue-600">{p?.totalExchanges}</Text>
                   </View>
                   <Text className="text-sm text-gray-600">Exchanges</Text>
                 </View>
@@ -116,8 +127,8 @@ export function ProfileScreen() {
 
           <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
             <Text className="font-semibold text-lg mb-4 text-slate-900">Skills I Offer</Text>
-            {profile.offeredSkills?.map((skill, index) => (
-              <View key={index} className={`pb-4 ${index !== profile.offeredSkills.length - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
+            {p?.offeredSkills?.map((skill, index) => (
+              <View key={index} className={`pb-4 ${index !== (p?.offeredSkills?.length ?? 0) - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
                 <View className="flex-row justify-between items-start mb-2">
                   <View className="flex-1">
                     <Text className="font-medium text-slate-900">{skill.title}</Text>
@@ -135,7 +146,7 @@ export function ProfileScreen() {
           <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
             <Text className="font-semibold text-lg mb-4 text-slate-900">Skills I Want to Learn</Text>
             <View className="flex-row flex-wrap gap-2">
-              {profile.wantedSkills?.map((skill, index) => (
+              {p?.wantedSkills?.map((skill, index) => (
                 <View key={index} className="bg-gray-100 px-4 py-2 rounded-lg">
                   <Text className="font-medium text-sm text-slate-900">{skill.title}</Text>
                   <Text className="text-xs text-gray-600">{skill.category}</Text>
@@ -146,7 +157,7 @@ export function ProfileScreen() {
 
           <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
             <Text className="font-semibold text-lg mb-4 text-slate-900">Weekly Availability</Text>
-            {profile.availability && Object.entries(profile.availability).map(([day, times]) => (
+            {p?.availability && Object.entries(p.availability).map(([day, times]) => (
               <View key={day} className="flex-row items-start mb-3">
                 <Text className="w-24 font-medium text-sm text-gray-700 mt-1">{day}</Text>
                 <View className="flex-1 flex-row flex-wrap gap-2">

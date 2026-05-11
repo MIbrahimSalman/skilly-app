@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput } from 'react-native';
 import { ArrowLeft, Plus, X, CheckCircle2 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -10,6 +10,8 @@ import { AppButton } from '../../components/ui/AppButton';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { ProfileStackParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
+import { useAuth } from '../../contexts/AuthContext';
+import { getUser, updateUser } from '../../services/firebase/userService';
 
 type NavigationProp = NativeStackNavigationProp<ProfileStackParamList, 'EditProfile'>;
 
@@ -18,34 +20,30 @@ const proficiencyLevels = ["Beginner", "Intermediate", "Advanced"];
 
 export function EditProfileScreen() {
   const navigation = useNavigation<NavigationProp>();
+  const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
 
   const [profile, setProfile] = useState({
-    name: "Alex Martinez",
-    bio: "Passionate learner and teacher. Love exploring new skills and helping others grow. Always looking for meaningful exchanges!",
-    location: "Los Angeles, CA",
+    name: '',
+    bio: '',
+    location: '',
   });
 
-  const [offeredSkills, setOfferedSkills] = useState([
-    {
-      title: "Web Development",
-      category: "Programming",
-      proficiency: "Advanced",
-      description: "Full-stack web development with React, Node.js, and databases",
-    },
-    {
-      title: "Photography",
-      category: "Creative",
-      proficiency: "Intermediate",
-      description: "Portrait and landscape photography, photo editing",
-    },
-  ]);
+  const [offeredSkills, setOfferedSkills] = useState<any[]>([]);
+  const [wantedSkills, setWantedSkills] = useState<any[]>([]);
 
-  const [wantedSkills, setWantedSkills] = useState([
-    { title: "Piano", category: "Music" },
-    { title: "Cooking", category: "Culinary" },
-  ]);
+  // Load live profile data from Firestore
+  useEffect(() => {
+    if (!user?.uid) return;
+    getUser(user.uid).then((u) => {
+      if (u) {
+        setProfile({ name: u.name, bio: u.bio, location: u.location });
+        setOfferedSkills(u.offeredSkills ?? []);
+        setWantedSkills(u.wantedSkills ?? []);
+      }
+    });
+  }, [user?.uid]);
 
   const [newSkillOffer, setNewSkillOffer] = useState({ title: "", category: "", proficiency: "Beginner", description: "" });
   const [newSkillWant, setNewSkillWant] = useState({ title: "", category: "" });
@@ -92,26 +90,37 @@ export function EditProfileScreen() {
     setSkillToDelete(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!profile.name.trim()) {
-      ToastService.error("Name is required", "Please enter your display name");
+      ToastService.error('Name is required', 'Please enter your display name');
       return;
     }
     if (profile.bio.length > 300) {
-      ToastService.error("Bio too long", "Please keep your bio under 300 characters");
+      ToastService.error('Bio too long', 'Please keep your bio under 300 characters');
       return;
     }
+    if (!user?.uid) return;
 
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      await updateUser(user.uid, {
+        name: profile.name,
+        bio: profile.bio,
+        location: profile.location,
+        offeredSkills,
+        wantedSkills,
+      } as any);
       setShowSuccess(true);
-      ToastService.success("Profile saved successfully!");
+      ToastService.success('Profile saved successfully!');
       setTimeout(() => {
         setShowSuccess(false);
         navigation.goBack();
       }, 1500);
-    }, 1000);
+    } catch {
+      ToastService.error('Save failed', 'Could not save your profile. Try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const bioCharsLeft = 300 - profile.bio.length;

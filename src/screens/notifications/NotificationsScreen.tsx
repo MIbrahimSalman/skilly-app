@@ -1,38 +1,61 @@
-import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { Clock, BookOpen, UserPlus, Calendar as CalendarIcon } from 'lucide-react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Clock, BookOpen, UserPlus, Calendar as CalendarIcon, CheckCheck } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { ScreenWrapper } from '../../components/ui/ScreenWrapper';
 import { Avatar } from '../../components/ui/Avatar';
 import { NotificationsStackParamList } from '../../types/navigation';
+import { useAuth } from '../../contexts/AuthContext';
+import {
+  subscribeToNotifications,
+  markAllNotificationsRead,
+  NotificationDoc,
+} from '../../services/firebase/notificationService';
+import { ToastService } from '../../services/toast';
 
-type Tab = "all" | "requests" | "reminders" | "content";
+type Tab = 'all' | 'requests' | 'reminders' | 'content';
 type NavigationProp = NativeStackNavigationProp<NotificationsStackParamList, 'NotificationsMain'>;
-
-const connectionRequests = [
-  { id: '1', type: "request", user: "David Chen", avatar: "DC", message: "Wants to connect", skill: "Photography", time: "2 hours ago" },
-  { id: '2', type: "request", user: "Maria Garcia", avatar: "MG", message: "Sent you a connection request", skill: "Data Science", time: "5 hours ago" },
-];
-
-const meetingReminders = [
-  { id: '1', title: "Python Programming Session", teacher: "Sarah Chen", avatar: "SC", time: "Meeting in 1 hour", details: "May 2, 2026 at 2:00 PM" },
-  { id: '2', title: "Guitar Basics Lesson", teacher: "Mike Johnson", avatar: "MJ", time: "Meeting in 3 hours", details: "May 2, 2026 at 4:00 PM" },
-];
-
-const contentNotifications = [
-  { id: '1', teacher: "Emma Rodriguez", avatar: "ER", contentTitle: "React Hooks Tutorial - Part 3", contentType: "Video", uploadedTime: "30 minutes ago" },
-  { id: '2', teacher: "James Wilson", avatar: "JW", contentTitle: "Advanced CSS Grid Layout Guide", contentType: "PDF", uploadedTime: "2 hours ago" },
-];
 
 export function NotificationsScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const [activeTab, setActiveTab] = useState<Tab>("all");
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<Tab>('all');
+  const [notifications, setNotifications] = useState<NotificationDoc[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMarkingRead, setIsMarkingRead] = useState(false);
 
-  const totalNotifications = connectionRequests.length + meetingReminders.length + contentNotifications.length;
+  useEffect(() => {
+    if (!user?.uid) return;
 
-  const TabButton = ({ id, label, count }: { id: Tab, label: string, count: number }) => (
+    const unsubscribe = subscribeToNotifications(user.uid, (data) => {
+      setNotifications(data);
+      setIsLoading(false);
+    });
+
+    return unsubscribe;
+  }, [user?.uid]);
+
+  const requests = notifications.filter((n) => n.type === 'request');
+  const reminders = notifications.filter((n) => n.type === 'session_reminder');
+  const content = notifications.filter((n) => n.type === 'content');
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleMarkAllRead = async () => {
+    if (!user?.uid || unreadCount === 0) return;
+    setIsMarkingRead(true);
+    try {
+      await markAllNotificationsRead(user.uid);
+      ToastService.success('All notifications marked as read');
+    } catch {
+      ToastService.error('Failed to mark as read');
+    } finally {
+      setIsMarkingRead(false);
+    }
+  };
+
+  const TabButton = ({ id, label, count }: { id: Tab; label: string; count: number }) => (
     <TouchableOpacity
       onPress={() => setActiveTab(id)}
       className={`px-4 py-3 flex-row items-center border-b-2 ${activeTab === id ? 'border-blue-600 bg-blue-50' : 'border-transparent'}`}
@@ -46,130 +69,83 @@ export function NotificationsScreen() {
     </TouchableOpacity>
   );
 
+  const filteredNotifications =
+    activeTab === 'all' ? notifications :
+    activeTab === 'requests' ? requests :
+    activeTab === 'reminders' ? reminders : content;
+
   return (
     <ScreenWrapper>
       <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <View className="mb-6">
-          <Text className="text-2xl font-semibold mb-1 text-slate-900">Notifications</Text>
-          <Text className="text-gray-600">{totalNotifications} notification{totalNotifications !== 1 ? 's' : ''}</Text>
+        <View className="flex-row justify-between items-start mb-6">
+          <View>
+            <Text className="text-2xl font-semibold mb-1 text-slate-900">Notifications</Text>
+            <Text className="text-gray-600">{notifications.length} notification{notifications.length !== 1 ? 's' : ''}</Text>
+          </View>
+          {unreadCount > 0 && (
+            <TouchableOpacity
+              onPress={handleMarkAllRead}
+              disabled={isMarkingRead}
+              className="flex-row items-center gap-1 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg"
+            >
+              <CheckCheck color="#2563eb" size={16} />
+              <Text className="text-blue-700 text-sm font-medium">Mark all read</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View className="bg-white rounded-xl border border-gray-200 mb-6 overflow-hidden">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="border-b border-gray-200 flex-row">
-            <TabButton id="all" label="All" count={totalNotifications} />
-            <TabButton id="requests" label="Requests" count={connectionRequests.length} />
-            <TabButton id="reminders" label="Reminders" count={meetingReminders.length} />
-            <TabButton id="content" label="New Content" count={contentNotifications.length} />
+            <TabButton id="all" label="All" count={unreadCount} />
+            <TabButton id="requests" label="Requests" count={requests.filter(n => !n.read).length} />
+            <TabButton id="reminders" label="Reminders" count={reminders.filter(n => !n.read).length} />
+            <TabButton id="content" label="New Content" count={content.filter(n => !n.read).length} />
           </ScrollView>
 
           <View className="p-4">
-            {(activeTab === 'all' || activeTab === 'requests') && connectionRequests.length > 0 && (
-              <View className="mb-6">
-                <View className="flex-row items-center gap-2 mb-3">
-                  <UserPlus color="#2563eb" size={20} />
-                  <Text className="font-bold text-gray-900">Connection Requests</Text>
-                  <Text className="text-sm text-gray-600">({connectionRequests.length})</Text>
-                </View>
-                <View className="space-y-3">
-                  {connectionRequests.map((request) => (
-                    <View key={request.id} className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-3">
-                      <View className="flex-row items-start gap-3">
-                        <Avatar initials={request.avatar} size="md" />
-                        <View className="flex-1">
-                          <Text className="font-bold text-gray-900 mb-1">{request.user}</Text>
-                          <Text className="text-sm text-gray-700 mb-1">{request.message}</Text>
-                          <Text className="text-sm text-gray-600">Offers: {request.skill}</Text>
-                          <Text className="text-xs text-gray-500 mt-2">{request.time}</Text>
-                        </View>
+            {isLoading ? (
+              <View className="items-center py-8">
+                <ActivityIndicator size="large" color="#2563EB" />
+              </View>
+            ) : filteredNotifications.length > 0 ? (
+              filteredNotifications.map((notif) => (
+                <View
+                  key={notif.id}
+                  className={`rounded-xl p-4 mb-3 border ${
+                    notif.type === 'request' ? 'bg-blue-50 border-blue-200' :
+                    notif.type === 'session_reminder' ? 'bg-yellow-50 border-yellow-200' :
+                    notif.type === 'content' ? 'bg-green-50 border-green-200' :
+                    'bg-gray-50 border-gray-200'
+                  } ${!notif.read ? 'opacity-100' : 'opacity-75'}`}
+                >
+                  <View className="flex-row items-start gap-3">
+                    {notif.fromUserId ? (
+                      <Avatar
+                        initials={(notif.fromUserName ?? notif.fromUserId).slice(0, 2).toUpperCase()}
+                        size="md"
+                      />
+                    ) : (
+                      <View className="w-10 h-10 bg-gray-200 rounded-full items-center justify-center">
+                        <CalendarIcon color="#6b7280" size={20} />
                       </View>
+                    )}
+                    <View className="flex-1">
+                      {!notif.read && (
+                        <View className="w-2 h-2 bg-blue-500 rounded-full absolute top-0 right-0" />
+                      )}
+                      <Text className="font-bold text-gray-900 mb-0.5">{notif.title}</Text>
+                      <Text className="text-sm text-gray-700">{notif.message}</Text>
+                      <Text className="text-xs text-gray-400 mt-1">
+                        {notif.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      </Text>
                     </View>
-                  ))}
+                  </View>
                 </View>
-              </View>
-            )}
-
-            {(activeTab === 'all' || activeTab === 'reminders') && meetingReminders.length > 0 && (
-              <View className="mb-6">
-                <View className="flex-row items-center gap-2 mb-3">
-                  <Clock color="#ca8a04" size={20} />
-                  <Text className="font-bold text-gray-900">Meeting Reminders</Text>
-                  <Text className="text-sm text-gray-600">({meetingReminders.length})</Text>
-                </View>
-                <View className="space-y-3">
-                  {meetingReminders.map((reminder) => (
-                    <View key={reminder.id} className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 mb-3">
-                      <View className="flex-row items-start gap-3">
-                        <Avatar initials={reminder.avatar} size="md" />
-                        <View className="flex-1">
-                          <Text className="font-bold text-gray-900 mb-1">{reminder.title}</Text>
-                          <Text className="text-sm text-gray-700 mb-1">with {reminder.teacher}</Text>
-                          <Text className="text-sm font-bold text-yellow-700">{reminder.time}</Text>
-                          <Text className="text-xs text-gray-600">{reminder.details}</Text>
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {(activeTab === 'all' || activeTab === 'content') && contentNotifications.length > 0 && (
-              <View className="mb-2">
-                <View className="flex-row items-center gap-2 mb-3">
-                  <BookOpen color="#16a34a" size={20} />
-                  <Text className="font-bold text-gray-900">New Content</Text>
-                  <Text className="text-sm text-gray-600">({contentNotifications.length})</Text>
-                </View>
-                <View className="space-y-3">
-                  {contentNotifications.map((content) => (
-                    <View key={content.id} className="bg-green-50 border border-green-200 rounded-xl p-4 mb-3">
-                      <View className="flex-row items-start gap-3">
-                        <Avatar initials={content.avatar} size="md" />
-                        <View className="flex-1">
-                          <Text className="font-bold text-gray-900 mb-1">{content.contentTitle}</Text>
-                          <Text className="text-sm text-gray-700 mb-1">by {content.teacher}</Text>
-                          <View className="flex-row items-center gap-2 mt-1">
-                            <View className="px-2 py-1 bg-green-600 rounded-full">
-                              <Text className="text-[10px] text-white font-medium">{content.contentType}</Text>
-                            </View>
-                            <Text className="text-xs text-gray-600">{content.uploadedTime}</Text>
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {activeTab === 'requests' && connectionRequests.length === 0 && (
+              ))
+            ) : (
               <View className="items-center py-12">
-                <UserPlus color="#d1d5db" size={48} className="mb-4" />
-                <Text className="text-lg font-medium text-gray-900 mb-2">No connection requests</Text>
-                <Text className="text-gray-500">New requests will appear here</Text>
-              </View>
-            )}
-
-            {activeTab === 'reminders' && meetingReminders.length === 0 && (
-              <View className="items-center py-12">
-                <Clock color="#d1d5db" size={48} className="mb-4" />
-                <Text className="text-lg font-medium text-gray-900 mb-2">No upcoming meetings</Text>
-                <Text className="text-gray-500">Meeting reminders will appear here when you have scheduled sessions</Text>
-              </View>
-            )}
-
-            {activeTab === 'content' && contentNotifications.length === 0 && (
-              <View className="items-center py-12">
-                <BookOpen color="#d1d5db" size={48} className="mb-4" />
-                <Text className="text-lg font-medium text-gray-900 mb-2">No new content</Text>
-                <Text className="text-gray-500">Your teachers haven't uploaded any new content yet</Text>
-              </View>
-            )}
-
-            {activeTab === 'all' && totalNotifications === 0 && (
-              <View className="items-center py-12">
-                <CalendarIcon color="#d1d5db" size={48} className="mb-4" />
-                <Text className="text-lg font-medium text-gray-900 mb-2">No notifications</Text>
+                <CalendarIcon color="#d1d5db" size={48} />
+                <Text className="text-lg font-medium text-gray-900 mb-2 mt-4">No notifications</Text>
                 <Text className="text-gray-500">You're all caught up!</Text>
               </View>
             )}

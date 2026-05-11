@@ -3,110 +3,86 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator 
 import { Search as SearchIcon, Filter, Star, Users, X, Clock } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ScreenWrapper } from '../../components/ui/ScreenWrapper';
 import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SearchStackParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
+import { searchUsers, SearchResult } from '../../services/firebase/searchService';
 
 type NavigationProp = NativeStackNavigationProp<SearchStackParamList, 'SearchMain'>;
 
-const searchResults = [
-  {
-    id: '1',
-    name: "Emma Rodriguez",
-    avatar: "ER",
-    location: "San Francisco, CA",
-    rating: 4.9,
-    totalExchanges: 23,
-    skill: "React Development",
-    category: "Programming",
-    proficiency: "Advanced",
-    description: "Expert in React, Redux, and modern web development patterns",
-  },
-  {
-    id: '2',
-    name: "David Kim",
-    avatar: "DK",
-    location: "Seattle, WA",
-    rating: 4.8,
-    totalExchanges: 19,
-    skill: "Guitar Lessons",
-    category: "Music",
-    proficiency: "Intermediate",
-    description: "Acoustic and electric guitar, music theory basics",
-  },
-  {
-    id: '3',
-    name: "Sofia Martinez",
-    avatar: "SM",
-    location: "Austin, TX",
-    rating: 5.0,
-    totalExchanges: 31,
-    skill: "French Language",
-    category: "Language",
-    proficiency: "Advanced",
-    description: "Native speaker, conversational and business French",
-  },
-  {
-    id: '4',
-    name: "Ryan O'Connor",
-    avatar: "RO",
-    location: "Boston, MA",
-    rating: 4.7,
-    totalExchanges: 12,
-    skill: "Photography",
-    category: "Creative",
-    proficiency: "Intermediate",
-    description: "Portrait photography, lighting, and composition",
-  },
-];
-
-const categories = ["All Categories", "Programming", "Language", "Music", "Creative", "Culinary", "Sports", "Business"];
-const proficiencyLevels = ["All Levels", "Beginner", "Intermediate", "Advanced"];
+const RECENT_KEY = '@skilly_recent_searches';
+const categories = ['All Categories', 'Programming', 'Language', 'Music', 'Creative', 'Culinary', 'Sports', 'Business'];
+const proficiencyLevels = ['All Levels', 'Beginner', 'Intermediate', 'Advanced'];
 
 export function SearchScreen() {
   const navigation = useNavigation<NavigationProp>();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All Categories");
-  const [selectedProficiency, setSelectedProficiency] = useState("All Levels");
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const [selectedProficiency, setSelectedProficiency] = useState('All Levels');
   const [showFilters, setShowFilters] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [showClearDialog, setShowClearDialog] = useState(false);
-  const [recentSearches, setRecentSearches] = useState(["React Development", "Guitar Lessons", "French Language", "Photography"]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [results, setResults] = useState<SearchResult[]>([]);
 
+  // Restore recent searches from AsyncStorage
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 800);
-    return () => clearTimeout(timer);
+    AsyncStorage.getItem(RECENT_KEY).then((val) => {
+      if (val) setRecentSearches(JSON.parse(val));
+    });
   }, []);
 
-  const filteredResults = searchResults.filter((result) => {
-    const matchesSearch = searchQuery === "" || 
-      result.skill.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      result.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === "All Categories" || result.category === selectedCategory;
-    const matchesProficiency = selectedProficiency === "All Levels" || result.proficiency === selectedProficiency;
-    
-    return matchesSearch && matchesCategory && matchesProficiency;
-  });
+  // Debounced Firestore fetch on filter/query change
+  useEffect(() => {
+    const timer = setTimeout(() => fetchResults(), 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery, selectedCategory, selectedProficiency]);
 
-  const activeFiltersCount = (selectedCategory !== "All Categories" ? 1 : 0) + (selectedProficiency !== "All Levels" ? 1 : 0);
-
-  const handleClearSearches = () => {
-    setRecentSearches([]);
-    setShowClearDialog(false);
-    ToastService.success("Recent searches cleared");
+  const fetchResults = async () => {
+    setIsLoading(true);
+    try {
+      const data = await searchUsers({
+        query: searchQuery || undefined,
+        category: selectedCategory === 'All Categories' ? undefined : selectedCategory,
+        proficiency: selectedProficiency === 'All Levels' ? undefined : selectedProficiency,
+      });
+      setResults(data);
+    } catch {
+      ToastService.error('Search failed', 'Could not load results. Check your connection.');
+    } finally {
+      setIsLoading(false);
+    }
   };
+
+  const saveRecentSearch = async (term: string) => {
+    if (!term.trim() || recentSearches.includes(term.trim())) return;
+    const updated = [term.trim(), ...recentSearches].slice(0, 8);
+    setRecentSearches(updated);
+    await AsyncStorage.setItem(RECENT_KEY, JSON.stringify(updated));
+  };
+
+  const handleClearSearches = async () => {
+    setRecentSearches([]);
+    await AsyncStorage.removeItem(RECENT_KEY);
+    setShowClearDialog(false);
+    ToastService.success('Recent searches cleared');
+  };
+
+  const activeFiltersCount =
+    (selectedCategory !== 'All Categories' ? 1 : 0) +
+    (selectedProficiency !== 'All Levels' ? 1 : 0);
 
   return (
     <ScreenWrapper>
       <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         <Text className="text-2xl font-semibold mb-4 text-slate-900">Search Skills</Text>
 
+        {/* Search Input */}
         <View className="relative mb-3 flex-row items-center bg-white border border-gray-300 rounded-lg pr-2 shadow-sm">
           <View className="pl-3">
             <SearchIcon color="#9ca3af" size={20} />
@@ -117,14 +93,17 @@ export function SearchScreen() {
             placeholderTextColor="#9ca3af"
             value={searchQuery}
             onChangeText={setSearchQuery}
+            onSubmitEditing={() => saveRecentSearch(searchQuery)}
+            returnKeyType="search"
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery("")} className="p-2">
+            <TouchableOpacity onPress={() => setSearchQuery('')} className="p-2">
               <X color="#9ca3af" size={16} />
             </TouchableOpacity>
           )}
         </View>
 
+        {/* Filter toggle */}
         <View className="mb-6 flex-row">
           <TouchableOpacity
             onPress={() => setShowFilters(!showFilters)}
@@ -140,14 +119,12 @@ export function SearchScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Filter panel */}
         {showFilters && (
           <View className="bg-white border border-gray-200 rounded-xl p-4 mb-6 shadow-sm">
             <View className="flex-row justify-between items-center mb-4">
               <Text className="font-semibold text-slate-900">Filters</Text>
-              <TouchableOpacity onPress={() => {
-                setSelectedCategory("All Categories");
-                setSelectedProficiency("All Levels");
-              }}>
+              <TouchableOpacity onPress={() => { setSelectedCategory('All Categories'); setSelectedProficiency('All Levels'); }}>
                 <Text className="text-blue-600 font-medium text-sm">Clear all</Text>
               </TouchableOpacity>
             </View>
@@ -158,9 +135,7 @@ export function SearchScreen() {
                 <TouchableOpacity
                   key={cat}
                   onPress={() => setSelectedCategory(cat)}
-                  className={`px-4 py-2 rounded-full mr-2 border ${
-                    selectedCategory === cat ? 'bg-blue-600 border-blue-600' : 'bg-gray-50 border-gray-200'
-                  }`}
+                  className={`px-4 py-2 rounded-full mr-2 border ${selectedCategory === cat ? 'bg-blue-600 border-blue-600' : 'bg-gray-50 border-gray-200'}`}
                 >
                   <Text className={selectedCategory === cat ? 'text-white font-medium' : 'text-gray-700'}>{cat}</Text>
                 </TouchableOpacity>
@@ -173,9 +148,7 @@ export function SearchScreen() {
                 <TouchableOpacity
                   key={prof}
                   onPress={() => setSelectedProficiency(prof)}
-                  className={`px-4 py-2 rounded-full mr-2 border ${
-                    selectedProficiency === prof ? 'bg-blue-600 border-blue-600' : 'bg-gray-50 border-gray-200'
-                  }`}
+                  className={`px-4 py-2 rounded-full mr-2 border ${selectedProficiency === prof ? 'bg-blue-600 border-blue-600' : 'bg-gray-50 border-gray-200'}`}
                 >
                   <Text className={selectedProficiency === prof ? 'text-white font-medium' : 'text-gray-700'}>{prof}</Text>
                 </TouchableOpacity>
@@ -184,6 +157,7 @@ export function SearchScreen() {
           </View>
         )}
 
+        {/* Recent searches */}
         {!searchQuery && recentSearches.length > 0 && (
           <View className="bg-white rounded-xl border border-gray-200 p-4 mb-6 shadow-sm">
             <View className="flex-row justify-between items-center mb-4">
@@ -210,22 +184,24 @@ export function SearchScreen() {
           </View>
         )}
 
+        {/* Results count */}
         {!isLoading && (
           <Text className="text-sm text-gray-600 mb-4">
-            {filteredResults.length} result{filteredResults.length !== 1 ? 's' : ''} found
+            {results.length} result{results.length !== 1 ? 's' : ''} found
           </Text>
         )}
 
+        {/* Results list */}
         {isLoading ? (
           <View className="items-center py-8">
             <ActivityIndicator size="large" color="#2563EB" />
           </View>
         ) : (
           <View>
-            {filteredResults.map((result) => (
+            {results.map((result, idx) => (
               <TouchableOpacity
-                key={result.id}
-                onPress={() => navigation.navigate('MatchDetail', { matchId: result.id })}
+                key={`${result.uid}-${idx}`}
+                onPress={() => navigation.navigate('MatchDetail', { matchId: result.uid })}
                 className="bg-white rounded-xl border border-gray-200 p-4 mb-4 shadow-sm"
               >
                 <View className="flex-row gap-3">
@@ -240,17 +216,15 @@ export function SearchScreen() {
                         <Text className="text-xs text-blue-700 font-medium">{result.proficiency}</Text>
                       </View>
                     </View>
-                    
                     <View className="mb-2">
                       <Text className="font-medium text-sm text-gray-800">{result.skill}</Text>
                       <Text className="text-sm text-gray-600 mt-1">{result.description}</Text>
                       <Text className="text-xs text-gray-400 mt-1">{result.category}</Text>
                     </View>
-
                     <View className="flex-row gap-4">
                       <View className="flex-row items-center gap-1">
                         <Star color="#facc15" size={14} fill="#facc15" />
-                        <Text className="text-sm text-gray-600">{result.rating}</Text>
+                        <Text className="text-sm text-gray-600">{result.rating.toFixed(1)}</Text>
                       </View>
                       <View className="flex-row items-center gap-1">
                         <Users color="#6b7280" size={14} />
@@ -262,16 +236,14 @@ export function SearchScreen() {
               </TouchableOpacity>
             ))}
 
-            {filteredResults.length === 0 && (
+            {results.length === 0 && (
               <View className="items-center py-12">
-                <SearchIcon color="#d1d5db" size={64} className="mb-4" />
-                <Text className="text-lg font-medium text-gray-900 mb-2">No results found</Text>
-                <Text className="text-gray-500 mb-4 text-center">Try adjusting your search or filters to find what you're looking for</Text>
-                <TouchableOpacity onPress={() => {
-                  setSearchQuery("");
-                  setSelectedCategory("All Categories");
-                  setSelectedProficiency("All Levels");
-                }}>
+                <SearchIcon color="#d1d5db" size={64} />
+                <Text className="text-lg font-medium text-gray-900 mb-2 mt-4">No results found</Text>
+                <Text className="text-gray-500 mb-4 text-center">
+                  Try adjusting your search or filters to find what you're looking for
+                </Text>
+                <TouchableOpacity onPress={() => { setSearchQuery(''); setSelectedCategory('All Categories'); setSelectedProficiency('All Levels'); }}>
                   <Text className="text-blue-600 font-medium">Clear all filters</Text>
                 </TouchableOpacity>
               </View>
@@ -283,7 +255,7 @@ export function SearchScreen() {
       <ConfirmDialog
         visible={showClearDialog}
         title="Clear Recent Searches?"
-        message={`Are you sure you want to clear all recent searches? This will remove all ${recentSearches.length} saved search items.`}
+        message={`Are you sure you want to clear all ${recentSearches.length} saved search items?`}
         confirmText="Clear All"
         onConfirm={handleClearSearches}
         onCancel={() => setShowClearDialog(false)}

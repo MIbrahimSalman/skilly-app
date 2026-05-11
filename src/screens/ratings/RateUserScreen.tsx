@@ -9,6 +9,8 @@ import { Avatar } from '../../components/ui/Avatar';
 import { AppButton } from '../../components/ui/AppButton';
 import { DrawerParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
+import { useAuth } from '../../contexts/AuthContext';
+import { submitRating } from '../../services/firebase/ratingService';
 
 type NavigationProp = DrawerNavigationProp<DrawerParamList, 'RateUser'>;
 type ScreenRouteProp = RouteProp<DrawerParamList, 'RateUser'>;
@@ -17,29 +19,40 @@ const ratingLabels = ["Poor", "Fair", "Good", "Very Good", "Excellent"];
 
 export function RateUserScreen() {
   const navigation = useNavigation<NavigationProp>();
-  // We mock the user info since it would normally be fetched via route.params.userId
-  const user = { name: "Sarah Chen", avatar: "SC", skill: "Python Programming" };
+  const { user } = useAuth();
+  // The rated user info would come from route.params in a real flow
+  const targetUser = { uid: 'placeholder-uid', name: 'Sarah Chen', avatar: 'SC', skill: 'Python Programming' };
   
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (rating === 0) {
-      ToastService.error("Rating required", "Please select a star rating");
+      ToastService.error('Rating required', 'Please select a star rating');
       return;
     }
+    if (!user?.uid) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      await submitRating({
+        sessionId: '',
+        fromUserId: user.uid,
+        fromUserName: user.name ?? '',
+        toUserId: targetUser.uid,
+        rating,
+        comment,
+        skill: targetUser.skill,
+      });
       setSubmitted(true);
-      setTimeout(() => {
-        // Go back or to profile
-        navigation.goBack();
-      }, 2000);
-    }, 1500);
+      setTimeout(() => navigation.goBack(), 2000);
+    } catch {
+      ToastService.error('Submit failed', 'Could not submit your rating. Try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (submitted) {

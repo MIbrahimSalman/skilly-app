@@ -11,6 +11,7 @@ import { AppButton } from '../../components/ui/AppButton';
 import { AuthStackParamList } from '../../types/navigation';
 import { useAuth } from '../../contexts/AuthContext';
 import { ToastService } from '../../services/toast';
+import { getAuthErrorMessage } from '../../services/firebase/authService';
 
 type NavigationProp = NativeStackNavigationProp<AuthStackParamList, 'Register'>;
 
@@ -112,11 +113,9 @@ export function RegisterScreen() {
       await signUp({ email: formData.email, username: formData.username, password: formData.password });
       await AsyncStorage.removeItem(PROGRESS_KEY);
       setShowSuccess(true);
-      setTimeout(() => {
-        // App navigator will automatically handle the user state since signUp sets user in AuthContext
-      }, 2000);
-    } catch (err) {
-      ToastService.error("Registration failed");
+    } catch (err: any) {
+      const errorCode = err?.code ?? '';
+      ToastService.error('Registration failed', getAuthErrorMessage(errorCode));
     } finally {
       setIsLoading(false);
     }

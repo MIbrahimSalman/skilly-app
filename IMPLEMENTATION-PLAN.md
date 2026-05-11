@@ -664,13 +664,326 @@ Build foundation first, then features in dependency order:
 - [x] Replicate exact Skilly web prototype UI for the Drawer Navigation (gradient profile, stats, active states)
 - [x] Replicate exact Skilly web prototype UI for the Login Screen (layout, alerts, logo)
 
-### Phase 7 — Firebase Integration (Next Up)
-- [ ] Configure Firebase app initialization (`src/services/firebase/index.ts`)
-- [ ] Replace `AuthContext` stub with Firebase Authentication
-- [ ] Implement Firestore services for Users and Skills
-- [ ] Implement real-time `onSnapshot` listeners for Messages, Sessions, and Notifications
-- [ ] Implement Firebase Storage uploads for profile avatars and content library
-- [ ] Remove all mock data dependencies
+### Phase 7 — Firebase Integration
+
+> **Status**: 🟡 In Progress — Firebase SDK installed, `.env` populated, `src/services/firebase/index.ts` initialized.
+
+#### 7a. Firebase Infrastructure (✅ Done)
+- [x] Install `firebase` SDK via `npx expo install firebase`
+- [x] Create `src/services/firebase/index.ts` with singleton init, env validation, typed exports (`auth`, `db`, `rtdb`, `storage`)
+- [x] Create `.env` with project credentials (gitignored)
+- [x] Create `.env.example` as onboarding template for future devs
+
+#### 7b. Authentication (✅ Done)
+- [x] Replace `AuthContext` mock with Firebase Auth (`signInWithEmailAndPassword`, `createUserWithEmailAndPassword`, `sendPasswordResetEmail`)
+- [x] Subscribe to `onAuthStateChanged` to persist session across app restarts (no more mock `setTimeout`)
+- [x] On sign-up, create Firestore user document at `/users/{uid}`
+- [x] Wire `signOut` to `firebase/auth` `signOut()`
+- [x] Handle `ForgotPasswordScreen` via `sendPasswordResetEmail`
+
+#### 7c. User Profiles (Firestore) (✅ Done)
+- [x] Create `src/services/firebase/userService.ts`
+- [x] `getUser(uid)`, `updateUser(uid, data)` using `getDoc` / `updateDoc`
+- [x] Profile photo upload to Firebase Storage → save `avatarUrl` in Firestore
+- [x] Replace `mockUser` in `ProfileScreen`, `EditProfileScreen`, and `CustomDrawerContent`
+
+#### 7d. Search / Discovery (Firestore) (✅ Done)
+- [x] Create `src/services/firebase/searchService.ts`
+- [x] Query `/users` collection with Firestore `where` + `orderBy('rating')` filters
+- [x] Store recent searches in AsyncStorage (client-side only)
+- [x] Replace hardcoded `searchResults` array in `SearchScreen`
+
+#### 7e. Connection Requests (Firestore) (✅ Done)
+- [x] Create `src/services/firebase/requestService.ts`
+- [x] `sendRequest(fromUid, toUid, message, skill)` → creates doc in `/connectionRequests`
+- [x] `getMyRequests(uid)` → live `onSnapshot` listener for real-time badge count
+- [x] `updateRequestStatus(requestId, status)` → accept / decline
+- [x] On accept → auto-create conversation entry in Realtime DB
+- [x] Replace all mock data in `ConnectionRequestsScreen`
+
+#### 7f. Messaging (Realtime Database) (✅ Done)
+- [x] Create `src/services/firebase/messageService.ts`
+- [x] Conversation metadata: `/conversations/{conversationId}` in RTDB
+- [x] Messages: `/conversations/{conversationId}/messages/{messageId}` with `onChildAdded` listener
+- [x] `sendMessage(conversationId, senderId, text)` via RTDB `push()`
+- [x] Mark messages read: decrement `unreadCount` in conversation node
+- [x] Replace all mock data in `MessagesScreen` and `ChatScreen`
+
+#### 7g. Sessions (Firestore) (✅ Done)
+- [x] Create `src/services/firebase/sessionService.ts`
+- [x] `proposeSession(data)` → creates doc in `/sessions`
+- [x] `getMySessions(uid)` → `onSnapshot` listener filtering by `participants` array
+- [x] `updateSessionStatus(sessionId, status)` → accept / decline / confirm
+
+#### 7h. Notifications (Firestore) (✅ Done)
+- [x] Create `src/services/firebase/notificationService.ts`
+- [x] Notifications at `/notifications/{uid}/items/{notifId}` sub-collection
+- [x] `onSnapshot` listener for real-time badge count in tab bar
+- [x] `markAllRead(uid)` → Firestore batch update
+- [x] Replace mock data in `NotificationsScreen`
+
+#### 7i. Content Library (Firestore + Storage) (✅ Done)
+- [x] Create `src/services/firebase/contentService.ts`
+- [x] Upload files to Firebase Storage via `uploadBytesResumable()` with live progress callback
+- [x] Save metadata to `/content/{contentId}` in Firestore
+- [x] Real-time subscriptions for My Uploads, Available, and Trash tabs
+- [x] Soft-delete / restore without permanent data loss (30-day trash window)
+- [x] Replaced all mock data in `ContentLibraryScreen` and `UploadContentScreen`
+- [x] Real `expo-document-picker` integration for file selection
+
+#### 7j. Ratings (Firestore) (✅ Done)
+- [x] Create `src/services/firebase/ratingService.ts`
+- [x] `submitRating(data)` → write to `/ratings/{ratingId}` and update `users/{uid}.rating` atomically via transaction
+- [x] `getRatingsForUser(uid)` → query `/ratings` where `toUserId == uid`
+- [x] Replace mock data in `RateUserScreen`
+
+#### 7k. Reports (Firestore) (✅ Done)
+- [x] Write reports to `/reports/{reportId}` (user write, admin read only)
+- [x] Wire up `ReportUserScreen` form submit button
+
+#### 7l. Cleanup (✅ Done)
+- [x] Removed all `import { mockUser, mockSessions, ... }` references from all screens
+- [x] `src/data/mock/index.ts` retained as reference only (no screen imports it)
+- [x] All service functions use TypeScript-typed interfaces
+
+---
+
+## 16. Firebase Database Schema
+
+This is the definitive schema for all data stored across Firebase services.
+
+---
+
+### Firestore Collections
+
+#### `/users/{uid}`
+Written on sign-up. Updated via `EditProfileScreen`.
+
+```
+uid            string        Firebase Auth UID (= document ID)
+email          string        From Firebase Auth
+username       string        Unique handle  e.g. "alexm"
+name           string        Display name
+bio            string
+location       string
+avatarUrl      string|null   Firebase Storage download URL
+offeredSkills  array
+  - id           string      UUID generated client-side
+  - title        string      "Web Development"
+  - category     string      "Programming"
+  - proficiency  string      "Beginner" | "Intermediate" | "Advanced"
+  - description  string
+wantedSkills   array
+  - title        string
+  - category     string
+availability   map           { "Monday": ["9:00 AM - 12:00 PM"] }
+rating         number        Computed average (updated atomically on each rating)
+totalExchanges number        Incremented when a session is marked "completed"
+isActive       boolean
+createdAt      Timestamp
+updatedAt      Timestamp
+```
+
+**Firestore indexes needed:**
+- `offeredSkills.category` ASC + `rating` DESC (for Search filtering)
+
+---
+
+#### `/connectionRequests/{requestId}`
+Created when User A taps "Connect" on User B's match detail.
+
+```
+id             string        Auto-generated document ID
+fromUserId     string        UID of the sender
+toUserId       string        UID of the target user
+message        string        Intro message
+skill          string        Skill they want to exchange
+status         string        "pending" | "accepted" | "declined"
+createdAt      Timestamp
+updatedAt      Timestamp
+```
+
+**Firestore indexes needed:**
+- `toUserId` ASC + `status` ASC + `createdAt` DESC
+- `fromUserId` ASC + `status` ASC + `createdAt` DESC
+
+---
+
+#### `/sessions/{sessionId}`
+Covers both pending proposals and confirmed sessions.
+
+```
+id             string
+proposedBy     string        UID who created the proposal
+participants   array[2]      [teacherUid, studentUid]
+skill          string
+date           Timestamp     Proposed date+time of session
+meetLink       string        Google Meet URL
+type           string        "trial" | "full"
+status         string        "pending" | "confirmed" | "declined" | "completed"
+createdAt      Timestamp
+updatedAt      Timestamp
+```
+
+**Firestore indexes needed:**
+- `participants` ARRAY_CONTAINS + `status` ASC + `date` ASC
+
+---
+
+#### `/ratings/{ratingId}`
+Created when a user rates another after a completed session.
+
+```
+id             string
+sessionId      string
+fromUserId     string        Who gave the rating
+toUserId       string        Who received the rating
+rating         number        1–5
+comment        string
+skill          string        Skill the session was about
+createdAt      Timestamp
+```
+
+**Firestore indexes needed:**
+- `toUserId` ASC + `createdAt` DESC
+
+---
+
+#### `/notifications/{uid}/items/{notifId}`
+Sub-collection per user. Written by service calls when key events occur.
+
+```
+id             string
+type           string        "request" | "session_reminder" | "content" | "rating" | "system"
+title          string
+message        string
+read           boolean
+relatedId      string        requestId / sessionId / contentId
+relatedType    string        "connectionRequest" | "session" | "content"
+fromUserId     string|null   UID of sender (null for system notifications)
+createdAt      Timestamp
+```
+
+---
+
+#### `/content/{contentId}`
+Metadata for items uploaded to the Content Library.
+
+```
+id             string
+teacherId      string        UID of the uploader
+recipientId    string|null   Target student UID (null = public/all matches)
+title          string
+description    string
+type           string        "Video" | "PDF" | "Link"
+url            string        Storage download URL or external link
+storagePath    string|null   Firebase Storage path (used for deletion)
+tags           array[string]
+uploadedAt     Timestamp
+```
+
+**Firestore indexes needed:**
+- `teacherId` ASC + `uploadedAt` DESC
+
+---
+
+#### `/reports/{reportId}`
+One-way write by any authenticated user. Admin reads only.
+
+```
+id             string
+reportedBy     string        UID of reporter
+reportedUserId string        UID of the reported user
+reason         string        Selected reason category
+details        string        Free-text description
+status         string        "pending" | "reviewed"
+createdAt      Timestamp
+```
+
+---
+
+### Realtime Database Structure
+
+Only used for **chat messages** to achieve sub-100ms delivery latency.
+
+```
+/conversations
+  /{conversationId}                         ← sorted UIDs joined: "uid1_uid2"
+    /participants
+      /{uid1}: true
+      /{uid2}: true
+    /lastMessage
+      /text:      "See you then!"
+      /senderId:  "uid1"
+      /timestamp: 1715000000000
+    /unreadCount
+      /{uid1}: 0
+      /{uid2}: 2
+    /messages
+      /{messageId}                          ← auto-generated via push()
+        /senderId:  "uid1"
+        /text:      "Hello!"
+        /timestamp: 1715000000000
+        /read:      false
+```
+
+> **Convention**: `conversationId = [uid1, uid2].sort().join('_')` — deterministic and unique per pair.
+
+---
+
+### Firebase Storage Structure
+
+```
+skilly-app-f1c67.firebasestorage.app/
+├── avatars/
+│   └── {uid}/
+│       └── profile.jpg           ← User profile photo (overwritten on update)
+└── content/
+    └── {uid}/
+        └── {filename}            ← PDFs / videos uploaded to content library
+```
+
+---
+
+## 17. Service Layer Architecture
+
+All screens talk to **hooks**. Hooks call **service functions**. Service functions call **Firebase**.
+Screens are **never modified** when switching from mock to live data.
+
+```
+Screen  →  useHook()  →  serviceFunction()  →  Firebase SDK
+```
+
+### Service Files to Create
+
+| File | Responsibility |
+|------|---------------|
+| `src/services/firebase/index.ts` | ✅ Done — Singleton init, typed exports |
+| `src/services/firebase/authService.ts` | signIn, signUp, signOut, resetPassword |
+| `src/services/firebase/userService.ts` | getUser, updateUser, uploadAvatar |
+| `src/services/firebase/searchService.ts` | searchUsers by skill / category / level |
+| `src/services/firebase/requestService.ts` | sendRequest, getRequests, updateStatus |
+| `src/services/firebase/sessionService.ts` | proposeSession, getSessions, updateStatus |
+| `src/services/firebase/messageService.ts` | getConversations, sendMessage, markRead |
+| `src/services/firebase/notificationService.ts` | getNotifications, markRead, markAllRead |
+| `src/services/firebase/contentService.ts` | uploadContent, getContent, deleteContent |
+| `src/services/firebase/ratingService.ts` | submitRating, getRatings |
+| `src/services/firebase/reportService.ts` | submitReport |
+
+### Hooks to Create / Update
+
+| Hook File | Feeds Into |
+|-----------|-----------|
+| `src/contexts/AuthContext.tsx` | All auth screens, global session state |
+| `src/hooks/useProfile.ts` | ProfileScreen, EditProfileScreen, DrawerContent |
+| `src/hooks/useSearch.ts` | SearchScreen, MatchDetailScreen |
+| `src/hooks/useRequests.ts` | ConnectionRequestsScreen, MatchDetailScreen, tab badge |
+| `src/hooks/useSessions.ts` | SessionScheduleScreen, HomeScreen |
+| `src/hooks/useMessages.ts` | MessagesScreen |
+| `src/hooks/useChat.ts` | ChatScreen |
+| `src/hooks/useNotifications.ts` | NotificationsScreen, tab badge |
+| `src/hooks/useContent.ts` | ContentLibraryScreen, UploadContentScreen |
+| `src/hooks/useRatings.ts` | RatingsScreen, RateUserScreen |
 
 ---
 

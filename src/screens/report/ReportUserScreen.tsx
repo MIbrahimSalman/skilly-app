@@ -8,6 +8,8 @@ import { ScreenWrapper } from '../../components/ui/ScreenWrapper';
 import { AppButton } from '../../components/ui/AppButton';
 import { DrawerParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
+import { useAuth } from '../../contexts/AuthContext';
+import { submitReport } from '../../services/firebase/reportService';
 
 type NavigationProp = DrawerNavigationProp<DrawerParamList, 'ReportUser'>;
 type ScreenRouteProp = RouteProp<DrawerParamList, 'ReportUser'>;
@@ -24,32 +26,42 @@ const reasons = [
 
 export function ReportUserScreen() {
   const navigation = useNavigation<NavigationProp>();
-  // Mocking user since route params would typically supply the userId
-  const user = { name: "Emma Rodriguez", avatar: "ER" };
+  const { user } = useAuth();
+  // In production these would come from route.params
+  const reportedUser = { uid: 'placeholder-uid', name: 'Emma Rodriguez' };
   
   const [selectedReason, setSelectedReason] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!selectedReason) {
-      ToastService.error("Reason required", "Please select a reason");
+      ToastService.error('Reason required', 'Please select a reason');
       return;
     }
     if (!description || description.trim().length < 20) {
-      ToastService.error("Description too short", "Provide at least 20 characters");
+      ToastService.error('Description too short', 'Provide at least 20 characters');
       return;
     }
+    if (!user?.uid) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      await submitReport({
+        reportedBy: user.uid,
+        reportedUserId: reportedUser.uid,
+        reportedUserName: reportedUser.name,
+        reason: selectedReason,
+        details: description,
+      });
       setSubmitted(true);
-      setTimeout(() => {
-        navigation.goBack();
-      }, 2500);
-    }, 1500);
+      setTimeout(() => navigation.goBack(), 2500);
+    } catch {
+      ToastService.error('Submit failed', 'Could not submit your report. Try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (submitted) {

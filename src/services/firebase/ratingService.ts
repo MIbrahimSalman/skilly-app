@@ -1,0 +1,95 @@
+/**
+ * Rating Service (Firestore)
+ * Manages /ratings collection with atomic user rating updates.
+ */
+
+import {
+  collection,
+  addDoc,
+  query,
+  where,
+  getDocs,
+  doc,
+  runTransaction,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { db } from './index';
+
+export interface RatingDoc {
+  id: string;
+  sessionId: string;
+  fromUserId: string;
+  fromUserName: string;
+  toUserId: string;
+  rating: number;
+  comment: string;
+  skill: string;
+  createdAt: Date;
+}
+
+// ---------------------------------------------------------------------------
+// Submit a rating — writes to /ratings and atomically updates user's avg rating
+// ---------------------------------------------------------------------------
+export async function submitRating(data: {
+  sessionId: string;
+  fromUserId: string;
+  fromUserName: string;
+  toUserId: string;
+  rating: number;
+  comment: string;
+  skill: string;
+}): Promise<void> {
+  // First write the rating document
+  await addDoc(collection(db, 'ratings'), {
+    ...data,
+    createdAt: serverTimestamp(),
+  });
+
+  // Then atomically update the user's average rating using a transaction
+  const userRef = doc(db, 'users', data.toUserId);
+  await runTransaction(db, async (transaction) => {
+    const userSnap = await transaction.get(userRef);
+    if (!userSnap.exists()) return;
+
+    const currentRating: number = userSnap.data().rating ?? 0;
+    const totalExchanges: number = userSnap.data().totalExchanges ?? 0;
+
+    // Weighted average: (currentAvg * count + newRating) / (count + 1)
+    const count = totalExchanges > 0 ? totalExchanges : 1;
+    const newAvg = ((currentRating * count) + data.rating) / (count + 1);
+
+    transaction.update(userRef, {
+      rating: Math.round(newAvg * 10) / 10, // round to 1 decimal
+      totalExchanges: totalExchanges + 1,
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Get all ratings for a specific user (received ratings)
+// ---------------------------------------------------------------------------
+export async function getRatingsForUser(uid: string): Promise<RatingDoc[]> {
+  // No orderBy to avoid composite index requirement — sort client-side.
+  const q = query(
+    collection(db, 'ratings'),
+    where('toUserId', '==', uid),
+  );
+
+  const snapshot = await getDocs(q);
+  return snapshot.docs
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        sessionId: data.sessionId ?? '',
+        fromUserId: data.fromUserId ?? '',
+        fromUserName: data.fromUserName ?? 'Unknown',
+        toUserId: data.toUserId ?? '',
+        rating: data.rating ?? 0,
+        comment: data.comment ?? '',
+        skill: data.skill ?? '',
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
+      };
+    })
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}

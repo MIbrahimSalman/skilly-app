@@ -1,53 +1,118 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
-import { AppUser } from '../types/models';
-import { mockUser } from '../data/mock';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 
+import { auth, db } from '../services/firebase';
+import {
+  firebaseSignIn,
+  firebaseSignUp,
+  firebaseSignOut,
+  getAuthErrorMessage,
+} from '../services/firebase/authService';
+import { AppUser } from '../types/models';
+
+// ---------------------------------------------------------------------------
+// Context Shape
+// ---------------------------------------------------------------------------
 interface AuthContextValue {
   user: AppUser | null;
+  firebaseUser: FirebaseUser | null;
   isLoading: boolean;
-  signIn: (email: string, password?: string) => Promise<void>;
-  signUp: (data: any) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (data: { email: string; password: string; username: string }) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AppUser | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+// ---------------------------------------------------------------------------
+// Helper: Convert Firestore doc to AppUser
+// ---------------------------------------------------------------------------
+async function fetchAppUser(firebaseUser: FirebaseUser): Promise<AppUser | null> {
+  try {
+    const snap = await getDoc(doc(db, 'users', firebaseUser.uid));
+    if (!snap.exists()) return null;
 
-  const signIn = async (email: string) => {
-    setIsLoading(true);
-    // Simulate network delay
-    setTimeout(() => {
-      setUser(mockUser);
+    const data = snap.data();
+    return {
+      uid: firebaseUser.uid,
+      email: firebaseUser.email ?? '',
+      username: data.username ?? '',
+      name: data.name ?? '',
+      bio: data.bio ?? '',
+      location: data.location ?? '',
+      avatar: (data.name ?? data.username ?? '??').slice(0, 2).toUpperCase(),
+      avatarUrl: data.avatarUrl ?? null,
+      offeredSkills: data.offeredSkills ?? [],
+      wantedSkills: data.wantedSkills ?? [],
+      availability: data.availability ?? {},
+      rating: data.rating ?? 0,
+      totalExchanges: data.totalExchanges ?? 0,
+      memberSince: data.createdAt?.toDate
+        ? data.createdAt.toDate().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+        : '2025',
+      createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
+    } as AppUser;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Provider
+// ---------------------------------------------------------------------------
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true); // Start true — resolving auth state
+
+  // Subscribe to Firebase auth state. This fires immediately on every app start,
+  // persisting the session across restarts without any manual token management.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+
+      if (fbUser) {
+        const appUser = await fetchAppUser(fbUser);
+        setUser(appUser);
+      } else {
+        setUser(null);
+      }
+
       setIsLoading(false);
-    }, 1000);
+    });
+
+    return unsubscribe; // Cleanup listener on unmount
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Auth Actions
+  // ---------------------------------------------------------------------------
+  const signIn = async (email: string, password: string) => {
+    const credential = await firebaseSignIn(email, password);
+    // onAuthStateChanged will automatically update `user` — no manual setUser needed
   };
 
-  const signUp = async (data: any) => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setUser({ ...mockUser, email: data.email });
-      setIsLoading(false);
-    }, 1000);
+  const signUp = async (data: { email: string; password: string; username: string }) => {
+    await firebaseSignUp(data.email, data.password, data.username);
+    // onAuthStateChanged fires automatically after sign-up
   };
 
   const signOut = async () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setUser(null);
-      setIsLoading(false);
-    }, 500);
+    await firebaseSignOut();
+    // onAuthStateChanged will set firebaseUser to null, which clears user state
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, firebaseUser, isLoading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Hook
+// ---------------------------------------------------------------------------
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {
