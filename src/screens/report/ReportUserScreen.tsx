@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput } from 'react-native';
-import { ArrowLeft, Flag, CheckCircle2, AlertTriangle } from 'lucide-react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import { ArrowLeft, Flag, CheckCircle2, AlertTriangle, UserX } from 'lucide-react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 
@@ -10,6 +10,8 @@ import { DrawerParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
 import { useAuth } from '../../contexts/AuthContext';
 import { submitReport } from '../../services/firebase/reportService';
+import { getUser } from '../../services/firebase/userService';
+import { AppUser } from '../../types/models';
 
 type NavigationProp = DrawerNavigationProp<DrawerParamList, 'ReportUser'>;
 type ScreenRouteProp = RouteProp<DrawerParamList, 'ReportUser'>;
@@ -26,16 +28,35 @@ const reasons = [
 
 export function ReportUserScreen() {
   const navigation = useNavigation<NavigationProp>();
+  const route = useRoute<ScreenRouteProp>();
   const { user } = useAuth();
-  // In production these would come from route.params
-  const reportedUser = { uid: 'placeholder-uid', name: 'Emma Rodriguez' };
+  
+  const [reportedUser, setReportedUser] = useState<AppUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   
   const [selectedReason, setSelectedReason] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  useEffect(() => {
+    async function fetchUser() {
+      if (route.params?.userId) {
+        try {
+          const u = await getUser(route.params.userId);
+          if (u) setReportedUser(u);
+        } catch (e) {
+          console.error('Failed to fetch user:', e);
+        }
+      }
+      setIsLoading(false);
+    }
+    fetchUser();
+  }, [route.params?.userId]);
+
   const handleSubmit = async () => {
+    if (!reportedUser) return;
+
     if (!selectedReason) {
       ToastService.error('Reason required', 'Please select a reason');
       return;
@@ -79,6 +100,40 @@ export function ReportUserScreen() {
     );
   }
 
+  if (isLoading) {
+    return (
+      <ScreenWrapper>
+        <View className="flex-1 justify-center items-center">
+          <ActivityIndicator size="large" color="#2563EB" />
+          <Text className="text-gray-500 mt-4">Loading user details...</Text>
+        </View>
+      </ScreenWrapper>
+    );
+  }
+
+  if (!reportedUser) {
+    return (
+      <ScreenWrapper>
+        <View className="flex-row items-center p-6 border-b border-gray-200">
+          <TouchableOpacity onPress={() => navigation.goBack()} className="mr-3">
+            <ArrowLeft color="#4b5563" size={24} />
+          </TouchableOpacity>
+          <Text className="text-xl font-semibold text-slate-900">Report User</Text>
+        </View>
+        <View className="flex-1 justify-center items-center p-8">
+          <View className="w-16 h-16 bg-gray-100 rounded-full items-center justify-center mb-4">
+            <UserX color="#9ca3af" size={32} />
+          </View>
+          <Text className="text-lg font-semibold text-slate-900 mb-2">No User Selected</Text>
+          <Text className="text-gray-500 text-center mb-6">
+            To report a user, please go to their profile or your chat and select the "Report" option.
+          </Text>
+          <AppButton title="Go Back" onPress={() => navigation.goBack()} />
+        </View>
+      </ScreenWrapper>
+    );
+  }
+
   return (
     <ScreenWrapper>
       <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
@@ -96,7 +151,7 @@ export function ReportUserScreen() {
             </View>
             <View>
               <Text className="text-xl font-semibold text-slate-900">Reporting User</Text>
-              <Text className="text-gray-600">{user.name}</Text>
+              <Text className="text-gray-600">{reportedUser.name}</Text>
             </View>
           </View>
 
