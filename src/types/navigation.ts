@@ -8,6 +8,13 @@ export type AuthStackParamList = {
 
 export type HomeStackParamList = {
   HomeMain: undefined;
+  Sessions: undefined;
+  ConnectionRequests: undefined;
+  ContentLibrary: undefined;
+  UploadContent: undefined;
+  RateUser: { userId?: string; sessionId?: string };
+  Settings: undefined;
+  FAQ: undefined;
 };
 
 export type SearchStackParamList = {

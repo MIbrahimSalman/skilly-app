@@ -20,12 +20,30 @@ import { NotificationsScreen } from '../screens/notifications/NotificationsScree
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { EditProfileScreen } from '../screens/profile/EditProfileScreen';
 import { RatingsScreen } from '../screens/profile/RatingsScreen';
+import { useBadges } from '../contexts/BadgeContext';
+
+// Feature screens hosted here so the bottom tab bar remains visible
+import { SessionScheduleScreen } from '../screens/sessions/SessionScheduleScreen';
+import { ConnectionRequestsScreen } from '../screens/requests/ConnectionRequestsScreen';
+import { ContentLibraryScreen } from '../screens/content/ContentLibraryScreen';
+import { UploadContentScreen } from '../screens/content/UploadContentScreen';
+import { RateUserScreen } from '../screens/ratings/RateUserScreen';
+import { SettingsScreen } from '../screens/settings/SettingsScreen';
+import { FAQScreen } from '../screens/help/FAQScreen';
 
 const HomeStack = createNativeStackNavigator<HomeStackParamList>();
 function HomeNavigator() {
   return (
     <HomeStack.Navigator screenOptions={{ headerShown: false }}>
       <HomeStack.Screen name="HomeMain" component={HomeScreen} />
+      {/* Feature screens — hosted here so the bottom tab bar stays visible */}
+      <HomeStack.Screen name="Sessions" component={SessionScheduleScreen} />
+      <HomeStack.Screen name="ConnectionRequests" component={ConnectionRequestsScreen} />
+      <HomeStack.Screen name="ContentLibrary" component={ContentLibraryScreen} />
+      <HomeStack.Screen name="UploadContent" component={UploadContentScreen} />
+      <HomeStack.Screen name="RateUser" component={RateUserScreen} />
+      <HomeStack.Screen name="Settings" component={SettingsScreen} />
+      <HomeStack.Screen name="FAQ" component={FAQScreen} />
     </HomeStack.Navigator>
   );
 }
@@ -73,6 +91,8 @@ function ProfileNavigator() {
 const Tab = createBottomTabNavigator<TabParamList>();
 
 export function TabNavigator() {
+  const { unreadNotificationCount, unreadMessageCount } = useBadges();
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -95,7 +115,7 @@ export function TabNavigator() {
         component={MessagesNavigator} 
         options={{ 
           tabBarLabel: 'Messages',
-          tabBarBadge: 2,
+          tabBarBadge: unreadMessageCount > 0 ? unreadMessageCount : undefined,
           tabBarBadgeStyle: { backgroundColor: '#ef4444' }
         }} 
       />
@@ -104,7 +124,7 @@ export function TabNavigator() {
         component={NotificationsNavigator} 
         options={{ 
           tabBarLabel: 'Alerts',
-          tabBarBadge: 3,
+          tabBarBadge: unreadNotificationCount > 0 ? unreadNotificationCount : undefined,
           tabBarBadgeStyle: { backgroundColor: '#ef4444' }
         }} 
       />

@@ -125,7 +125,7 @@ export function RateUserScreen() {
             ) : (
               connections.map(conn => {
                 const otherUserId = conn.fromUserId === user?.uid ? conn.toUserId : conn.fromUserId;
-                const otherUserName = conn.fromUserId === user?.uid ? "Connection" : conn.fromUserName; // We might not have toUserName, simplify
+                const otherUserName = conn.fromUserId === user?.uid ? (conn.toUserName || "Connection") : conn.fromUserName;
                 return (
                   <TouchableOpacity
                     key={conn.id}
@@ -133,9 +133,9 @@ export function RateUserScreen() {
                     className="flex-row items-center border border-gray-200 rounded-lg p-3 mb-3"
                   >
                     <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center mr-3">
-                      <Text className="text-blue-600 font-bold">U</Text>
+                      <Text className="text-blue-600 font-bold">{otherUserName.slice(0, 2).toUpperCase()}</Text>
                     </View>
-                    <Text className="font-medium text-slate-900 flex-1">User ID: {otherUserId.slice(0, 8)}...</Text>
+                    <Text className="font-medium text-slate-900 flex-1">{otherUserName}</Text>
                   </TouchableOpacity>
                 );
               })

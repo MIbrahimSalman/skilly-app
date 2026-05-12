@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput } from 'react-native';
-import { ChevronDown, Search, HelpCircle, Mail, ArrowLeft } from 'lucide-react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, Linking } from 'react-native';
+import { ChevronDown, Search, HelpCircle, Phone, ArrowLeft } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 
@@ -103,12 +103,16 @@ export function FAQScreen() {
         <View className="mt-6 bg-blue-50 border border-blue-200 rounded-xl p-6">
           <View className="flex-row items-start gap-4">
             <View className="w-12 h-12 bg-blue-100 rounded-full items-center justify-center">
-              <Mail color="#2563eb" size={24} />
+              <Phone color="#2563eb" size={24} />
             </View>
             <View className="flex-1">
               <Text className="font-semibold text-lg mb-2 text-blue-900">Still need help?</Text>
-              <Text className="text-gray-700 mb-4">Can't find what you're looking for? Our support team is here to help!</Text>
-              <AppButton title="Contact Support" onPress={() => {}} />
+              <Text className="text-gray-700 mb-1">Can't find what you're looking for? Call us directly!</Text>
+              <Text className="text-blue-600 text-sm font-medium mb-4">+92 333 4968534</Text>
+              <AppButton
+                title="Call Support"
+                onPress={() => Linking.openURL('tel:+923334968534').catch(() => {})}
+              />
             </View>
           </View>
         </View>

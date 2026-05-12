@@ -142,22 +142,6 @@ export function ProfileScreen() {
           </View>
 
           <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-            <Text className="font-semibold text-lg mb-4 text-slate-900">Weekly Availability</Text>
-            {p?.availability && Object.entries(p.availability).map(([day, times]) => (
-              <View key={day} className="flex-row items-start mb-3">
-                <Text className="w-24 font-medium text-sm text-gray-700 mt-1">{day}</Text>
-                <View className="flex-1 flex-row flex-wrap gap-2">
-                  {times.map((time, idx) => (
-                    <View key={idx} className="bg-green-50 px-3 py-1 rounded-lg">
-                      <Text className="text-sm text-green-700">{time}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ))}
-          </View>
-
-          <View className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
             <View className="flex-row justify-between items-center mb-4">
               <Text className="font-semibold text-lg text-slate-900">Reviews ({recentReviews.length})</Text>
               <TouchableOpacity onPress={() => navigation.navigate('Ratings')}>
@@ -172,13 +156,13 @@ export function ProfileScreen() {
               recentReviews.map((review, index) => (
                 <View key={review.id} className={`pb-4 ${index !== recentReviews.length - 1 ? 'border-b border-gray-100 mb-4' : ''}`}>
                   <View className="flex-row items-start gap-3">
-                    <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center">
-                      <Text className="text-blue-600 font-semibold">{review.fromUserName.slice(0, 2).toUpperCase()}</Text>
+                    <View className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center">
+                      <Text className="text-gray-500 font-semibold">?</Text>
                     </View>
                     <View className="flex-1">
                       <View className="flex-row justify-between items-start mb-1">
                         <View>
-                          <Text className="font-medium text-sm text-slate-900">{review.fromUserName}</Text>
+                          <Text className="font-medium text-sm text-slate-900">Anonymous</Text>
                           <Text className="text-xs text-gray-500">{review.createdAt.toLocaleDateString()}</Text>
                         </View>
                         <View className="flex-row">

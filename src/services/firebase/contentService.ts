@@ -60,6 +60,8 @@ export interface ContentDoc {
 
 // ---------------------------------------------------------------------------
 // Upload a file to Storage and create a Firestore metadata doc.
+// Uses expo-file-system base64 read — the correct approach for React Native
+// local file URIs that cannot be fetched via the standard network fetch API.
 // onProgress(0-100) is called as upload progresses.
 // ---------------------------------------------------------------------------
 export async function uploadContent(
@@ -74,16 +76,24 @@ export async function uploadContent(
   },
   onProgress?: (pct: number) => void,
 ): Promise<string> {
-  // Fetch the local file as a blob
-  const response = await fetch(data.localUri);
-  const blob = await response.blob();
+  // Read the file directly via fetch — works universally on Expo Go & bare RN
+  // on both iOS and Android without any expo-file-system dependency.
+  let bytes: Uint8Array;
+  try {
+    const response = await fetch(data.localUri);
+    if (!response.ok) throw new Error(`Failed to read file: HTTP ${response.status}`);
+    const buffer = await response.arrayBuffer();
+    bytes = new Uint8Array(buffer);
+  } catch (fetchErr: any) {
+    throw new Error(`Could not read file for upload: ${fetchErr?.message ?? fetchErr}`);
+  }
 
   const path = `content/${data.uploadedBy}/${Date.now()}_${data.fileName}`;
   const fileRef = storageRef(storage, path);
 
   // Use resumable upload so we can track progress
   return new Promise((resolve, reject) => {
-    const task = uploadBytesResumable(fileRef, blob);
+    const task = uploadBytesResumable(fileRef, bytes);
 
     task.on(
       'state_changed',
@@ -101,7 +111,7 @@ export async function uploadContent(
           category: data.category,
           fileType: data.fileType,
           fileName: data.fileName,
-          fileSize: blob.size,
+          fileSize: bytes.length,
           downloadUrl,
           storagePath: path,
           sharedWith: data.sharedWith,
@@ -117,6 +127,7 @@ export async function uploadContent(
     );
   });
 }
+
 
 // ---------------------------------------------------------------------------
 // Subscribe to content uploaded BY the current user (My Uploads tab)

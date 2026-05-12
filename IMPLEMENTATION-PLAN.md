@@ -1076,3 +1076,404 @@ These fixes address issues found during the post-migration phase to ensure consi
 ### 8f. Feedback Anonymity (✅ Done)
 - [x] Ensure ratings/feedback are displayed anonymously to the receiver.
 
+---
+
+## 18. Phase 9 — Live Badges, Notifications & Connection Requests Polish
+
+> [!IMPORTANT]
+> **Current problems:**
+> - Tab badges (`tabBarBadge`) are **hardcoded** static numbers (Messages: 2, Alerts: 3). They never update.
+> - Connection Requests screen is functional but **does not match the prototype design** (missing skill pills, wrong button style/order, no pending count subtitle, no "View Profile" button, wrong avatar style).
+> - Session propose/accept events may not be creating Firestore notifications.
+
+### 9a — Live Notification Badge (Alerts tab)
+
+**Problem:** `tabBarBadge: 3` is hardcoded in `TabNavigator.tsx`.
+
+**Fix:**
+- Create `src/contexts/BadgeContext.tsx` which subscribes to `notifications/{uid}/items` via `subscribeToNotifications` and sums all `!read` entries → `unreadNotificationCount`.
+- Wire `TabNavigator` to read this count. Show `undefined` (hides badge) when 0.
+
+**Files:**
+- **[NEW]** `src/contexts/BadgeContext.tsx`
+- **[MODIFY]** `src/navigation/TabNavigator.tsx`
+- **[MODIFY]** `src/App.tsx` — wrap with `<BadgeProvider>`
+
+### 9b — Live Message Badge (Messages tab)
+
+**Problem:** `tabBarBadge: 2` is hardcoded.
+
+**Fix:**
+- In `BadgeContext`, also call `subscribeToConversations(uid, ...)` and sum `unreadCount[uid]` across all conversations → `unreadMessageCount`.
+
+**Files:**
+- **[MODIFY]** `src/contexts/BadgeContext.tsx`
+- **[MODIFY]** `src/navigation/TabNavigator.tsx`
+
+### 9c — Connection Requests Screen — Prototype Fidelity
+
+**Problems vs prototype:**
+1. Missing **pending count subtitle** ("3 pending requests")
+2. Missing **italic quoted message bubble** (blue-50 background with border)
+3. Missing **skill exchange pills** ("Offers: X → Wants: Y")
+4. Wrong **button order** — prototype: Accept (green solid) | Decline (red border) | View Profile (blue border)
+5. Missing **"View Profile"** navigation button
+6. **Avatar style wrong** — prototype uses blue-to-purple gradient
+
+**Data gap:** `ConnectionRequest` only stores `skill` (offered skill). Need to also store `wantedSkill` (the requester's first wanted skill).
+
+**Files:**
+- **[MODIFY]** `src/screens/requests/ConnectionRequestsScreen.tsx` — full UI rewrite
+- **[MODIFY]** `src/services/firebase/requestService.ts` — add `wantedSkill` to interface + `sendRequest`
+- **[MODIFY]** `src/screens/search/MatchDetailScreen.tsx` — pass `wantedSkill` when calling `sendRequest`
+
+### 9d — Session Notifications
+
+**Verification:**
+- [x] `sendRequest` → creates notification for recipient ✅
+- [x] `updateRequestStatus` accepted → creates notification for sender ✅
+- [ ] Session proposed → creates `session_reminder` notification for recipient
+- [ ] Session accepted → creates `session_reminder` notification for proposer
+
+**Files:**
+- **[MODIFY]** `src/services/firebase/sessionService.ts`
+
+---
+
+### Phase 9 Execution Order
+
+| Step | Task |
+|------|------|
+| 9a + 9b | Create `BadgeContext`, wire both badges in `TabNavigator` |
+| 9c | Rewrite Connection Requests UI to match prototype |
+| 9c | Add `wantedSkill` to request service + `MatchDetailScreen` |
+| 9d | Add session notifications to `sessionService.ts` |
+
+---
+
+## 19. Phase 10 — Profile Reviews, Rate User Name, Availability Pickers & Sessions Screen
+
+> [!IMPORTANT]
+> **Current problems:**
+> - Profile reviews section fetches real Firestore data but displays reviewer as "Anonymous User" + initials `AN` — should show `"Anonymous"` with a generic icon consistently.
+> - Rate User screen shows raw `User ID: abc123...` instead of the connected user's real name when the current user was the original sender of the connection request.
+> - Weekly Availability in Edit Profile uses free-text inputs — no validation, no structure. Should use day pill selectors + predefined time slot chips.
+> - Sessions → Schedule tab shows a placeholder info box instead of the real list of accepted connections. Proposal modal uses raw `YYYY-MM-DD` / `HH:MM` text inputs.
+
+### 10a — Rate User Screen: Show Real Connected User Names
+
+**Problem:** `RateUserScreen.tsx` only has `conn.fromUserName` available. When the current user is the sender of a connection request, the recipient's name is not stored — falls back to `User ID: abc123...`.
+
+**Fix:**
+- Add `toUserName` field to `ConnectionRequest` interface and `sendRequest()` function in `requestService.ts`.
+- Pass `userDetail.name` as `toUserName` from `MatchDetailScreen.tsx` when calling `sendRequest`.
+- In `RateUserScreen`, derive `otherUserName` from `conn.fromUserName` (if receiver) or `conn.toUserName` (if sender). Show real name + correct avatar initials.
+
+**Files:**
+- **[MODIFY]** `src/services/firebase/requestService.ts`
+- **[MODIFY]** `src/screens/search/MatchDetailScreen.tsx`
+- **[MODIFY]** `src/screens/ratings/RateUserScreen.tsx`
+
+### 10b — Profile Reviews: Consistent Anonymous Display
+
+**Problem:** `ProfileScreen.tsx` renders `review.fromUserName` (stored as `"Anonymous User"`) with initials `AN`. Should show a clean, intentional anonymous display.
+
+**Fix:**
+- Reviewer name → always show `"Anonymous"` (never expose stored name on profile)
+- Avatar → generic `?` silhouette icon instead of initials
+- Keep: star rating, date, comment text, skill tag
+
+**Files:**
+- **[MODIFY]** `src/screens/profile/ProfileScreen.tsx`
+
+### 10c — Weekly Availability: Day & Time Slot Pickers
+
+**Problem:** Both day and time fields in `EditProfileScreen.tsx` are free-text `AppInput` components. Users must type "Monday" and "9:00 AM - 5:00 PM" with no validation or guidance.
+
+**Fix:**
+- **Day picker:** 7 selectable pill chips (Mon Tue Wed Thu Fri Sat Sun). Multiple days can be selected.
+- **Time slot picker:** Predefined chips — Morning (8am, 9am, 10am, 11am), Afternoon (12pm, 1pm, 2pm, 3pm, 4pm), Evening (5pm, 6pm, 7pm, 8pm). Multiple slots can be selected per day.
+- Tapping "Add Hours" saves all selected (day → time[]) pairs to `availability` state.
+
+**Files:**
+- **[MODIFY]** `src/screens/profile/EditProfileScreen.tsx`
+
+### 10d — Sessions: Schedule Tab with Real Connections List
+
+**Problem:** The "Schedule" tab currently shows a static placeholder info box. The prototype shows a list of accepted connections, each with a "Propose Session" button that opens the proposal modal pre-filled with that user's info.
+
+**Fix:**
+- In `SessionScheduleScreen.tsx`, call `getAcceptedConnections(uid)` and resolve the other user's name for each connection.
+- Render a card per connection showing avatar, name, shared skill, and "Propose Session" button.
+- On button press: set `proposalTargetUid`, `proposalTargetName`, and pre-fill `skill` from the connection, then open the modal.
+- Pass `proposedByName: user.name || user.username` when calling `proposeSession()`.
+
+**Files:**
+- **[MODIFY]** `src/screens/sessions/SessionScheduleScreen.tsx`
+
+### 10e — Sessions: Proposal Modal Date & Time Pickers
+
+**Problem:** Date is a plain text field requiring `YYYY-MM-DD` format. Time is a plain text field requiring `HH:MM` 24h format. Both are error-prone.
+
+**Fix:**
+- **Date field:** Use `@react-native-community/datetimepicker` (bundled with Expo) as a native date picker. On Android it shows a calendar dialog; on iOS a spinner. Show formatted selected date with a ✅ indicator.
+- **Time field:** Replace with **predefined time slot chips** in a horizontal scroll view (8:00 AM through 8:00 PM in 1-hour steps). Tapping a chip sets the time.
+
+**Files:**
+- **[MODIFY]** `src/screens/sessions/SessionScheduleScreen.tsx`
+
+---
+
+### Phase 10 Execution Order
+
+| Step | Task | Files | Status |
+|------|------|-------|--------|
+| 10a | Add `toUserName` to request service + pass from MatchDetail | `requestService.ts`, `MatchDetailScreen.tsx` | ✅ Done |
+| 10a | Fix Rate User screen — show real names | `RateUserScreen.tsx` | ✅ Done |
+| 10b | Fix Profile reviews — anonymous display | `ProfileScreen.tsx` | ✅ Done |
+| 10c | Replace availability free-text with day/time pickers | `EditProfileScreen.tsx` | ✅ Done |
+| 10d | Rewrite Schedule tab with real connections list | `SessionScheduleScreen.tsx` | ✅ Done |
+| 10e | Replace date/time text inputs with pickers in proposal modal | `SessionScheduleScreen.tsx` | ✅ Done |
+
+---
+
+## 20. Phase 11 — Upload Fix, Session Time Picker, Meet Link & Remove Availability
+
+> [!IMPORTANT]
+> **Problems to solve:**
+> - **Upload fails** with a Firebase error — Storage Security Rules are likely rejecting unauthenticated/unverified writes. Fix the rules and the `fetch → blob` approach for React Native.
+> - **Propose Session time picker** should be a native clock (time mode `DateTimePicker`) instead of many chip options.
+> - **Google Meet link** should be auto-generated (a unique random room URL on `meet.google.com`) rather than requiring user to manually paste one.
+> - **Weekly Availability section** should be removed entirely from `EditProfileScreen` — not needed.
+
+### 11a — Fix Upload (Firebase Storage Error)
+
+**Root cause:** React Native's `fetch(localUri).blob()` approach does not work reliably on Android (the URI is a local file path, not a network URL). We must use `expo-file-system` to read the file as a base64 blob, then upload via `uploadBytesResumable` from a `Uint8Array`.
+
+**Fix:**
+- In `contentService.ts`, replace `fetch(uri).blob()` with `expo-file-system` `readAsStringAsync(uri, { encoding: 'base64' })` → decode → `Uint8Array`.
+- This is the standard Expo-compatible Firebase Storage upload pattern.
+
+**Files:**
+- **[MODIFY]** `src/services/firebase/contentService.ts`
+
+### 11b — Propose Session: Native Time Picker (Clock)
+
+**Root cause:** Current implementation renders 13 chip buttons for time selection. The plan asked for a clock picker.
+
+**Fix:**
+- Replace time chips in the proposal modal with a `DateTimePicker` in `mode="time"` triggered by a tap on a time display button (same pattern as the date picker).
+
+**Files:**
+- **[MODIFY]** `src/screens/sessions/SessionScheduleScreen.tsx`
+
+### 11c — Auto-generate Google Meet Link
+
+**Fix:**
+- Generate a unique pseudo-Meet URL: `https://meet.google.com/xxx-xxxx-xxx` with random consonant/vowel syllables (matching Google Meet's naming pattern).
+- Auto-populate the Meet Link field on modal open, but keep it editable if user wants to paste a real link.
+
+**Files:**
+- **[MODIFY]** `src/screens/sessions/SessionScheduleScreen.tsx`
+
+### 11d — Remove Weekly Availability from Edit Profile
+
+**Fix:**
+- Remove the entire Weekly Availability card (lines 371–454) from `EditProfileScreen.tsx`.
+- Remove associated state: `showAddAvailability`, `selectedDays`, `selectedTimes`, `availability`, `handleAddAvailability`.
+- Remove `availability` from the save payload sent to Firestore.
+- Remove the `DAYS_OF_WEEK` and `TIME_SLOTS` constants.
+
+**Files:**
+- **[MODIFY]** `src/screens/profile/EditProfileScreen.tsx`
+
+---
+
+### Phase 11 Execution Order
+
+| Step | Task | Files | Status |
+|------|------|-------|--------|
+| 11a | Fix upload — use expo-file-system base64 approach | `contentService.ts` | ✅ Done |
+| 11b | Replace time chips with native clock `DateTimePicker` | `SessionScheduleScreen.tsx` | ✅ Done |
+| 11c | Auto-generate Google Meet link on modal open | `SessionScheduleScreen.tsx` | ✅ Done |
+| 11d | Remove Weekly Availability section from Edit Profile | `EditProfileScreen.tsx` | ✅ Done |
+
+---
+
+## 21. Phase 12 — Multi-fix: Profile, Sessions, Upload, Chat & Connection Request Modal
+
+> [!IMPORTANT]
+> **Problems to solve:**
+> 1. **Profile: Remove Weekly Availability** — Still showing on `ProfileScreen` (was only removed from Edit, not view).
+> 2. **Sessions: Hide "Propose" after already proposed** — Once a session is proposed to a connection, the "Propose" button should be replaced with a "Proposed" badge.
+> 3. **Upload: `atob` not defined** — `atob` is not globally available in React Native's Hermes JS engine. Must use a `Buffer` or manual base64-to-bytes conversion.
+> 4. **Connection button: "Connection Sent" state** — After sending a request, the button currently shows "Connected" (green). It should say "Request Sent" (grey/yellow) since they're not yet actually connected.
+> 5. **Chat: Keyboard covers messages** — `KeyboardAvoidingView` with `behavior='padding'` works on iOS but not Android. Must use `behavior='height'` on Android or use `KeyboardAvoidingView` wrapping only the input.
+> 6. **No skill → cannot request** — If the logged-in user has no offered skills, they should not be able to send a connection request. Show a warning/redirect to Edit Profile instead.
+> 7. **Connection Request Modal redesign** — Match the prototype: Show the sender's name, message, time, skill tags (Offers: X, Wants: Y) with Accept/Decline/View Profile buttons.
+
+### 12a — Profile: Remove Weekly Availability Card
+**Fix:** Delete the Weekly Availability `View` block (lines 144–158) from `ProfileScreen.tsx`.
+**Files:** `src/screens/profile/ProfileScreen.tsx`
+
+### 12b — Sessions: Hide Propose After Proposed
+**Fix:** In the Schedule tab, check if a session already exists with `proposedBy === user.uid` and the other user's UID in `participants`. If yes, replace the "Propose" button with a grey "Proposed ✓" chip.
+**Files:** `src/screens/sessions/SessionScheduleScreen.tsx`
+
+### 12c — Upload: Fix `atob` Not Defined (Hermes)
+**Fix:** Replace `atob(base64)` with a manual base64 decode using a lookup table — the only portable approach in Hermes. Alternatively, use `Buffer.from(base64, 'base64')` after installing the `buffer` polyfill via `expo install buffer`, but the manual decode is zero-dependency.
+**Files:** `src/services/firebase/contentService.ts`
+
+### 12d — Connection Button: "Request Sent" vs "Connected"
+**Fix:** Split `isConnected` logic into two states: `requestSent` (pending) → show amber "Request Sent" badge; `isAccepted` (accepted) → show green "Connected" badge. `checkExistingRequest` currently returns a boolean; update it to return the `status` string so the UI can differentiate.
+**Files:** `src/services/firebase/requestService.ts`, `src/screens/search/MatchDetailScreen.tsx`
+
+### 12e — Chat: Fix Keyboard Covering Messages
+**Fix:** On Android, `KeyboardAvoidingView behavior="height"` can still fail. The robust solution is to use `KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}` AND set the `FlatList` to have `automaticallyAdjustKeyboardInsets` (RN 0.72+) or wrap the input in the `KeyboardAvoidingView` with a proper offset.
+**Files:** `src/screens/messages/ChatScreen.tsx`
+
+### 12f — Block Connect if No Offered Skills
+**Fix:** In `MatchDetailScreen`, before opening the request modal, check `authUser.offeredSkills?.length > 0`. If not, show a Toast and optionally navigate to Edit Profile.
+**Files:** `src/screens/search/MatchDetailScreen.tsx`
+
+### 12g — Connection Request Card Redesign
+**Fix:** In `ConnectionRequestsScreen` (or wherever requests are displayed), redesign each card to match the prototype: avatar + name + timestamp, quoted message, pill tags "Offers: X" (green) and "Wants: Y" (purple), and three action buttons: Accept (green), Decline (red), View Profile (outline).
+**Files:** Identify and update the connection requests screen.
+
+---
+
+### Phase 12 Execution Order
+
+| Step | Task | Files | Status |
+|------|------|-------|--------|
+| 12a | Remove Weekly Availability from ProfileScreen | `ProfileScreen.tsx` | ✅ Done |
+| 12b | Hide Propose button after session proposed | `SessionScheduleScreen.tsx` | ✅ Done |
+| 12c | Fix `atob` not defined in Hermes | `contentService.ts` | ✅ Done |
+| 12d | "Request Sent" vs "Connected" button state | `requestService.ts`, `MatchDetailScreen.tsx` | ✅ Done |
+| 12e | Fix keyboard covering chat messages | `ChatScreen.tsx` | ✅ Done |
+| 12f | Block Connect if user has no offered skills | `MatchDetailScreen.tsx` | ✅ Done |
+| 12g | Redesign connection request card per prototype | `ConnectionRequestsScreen.tsx` | ✅ Already matches prototype |
+
+---
+
+## 22. Phase 13 — Connection Modal Skill Pickers, Upload Fix & Report System Overhaul
+
+### 13a — Connection Request Modal: Skill Selection Pickers
+**Problem:** The modal sends `authUser.offeredSkills[0]` and `userDetail.offeredSkills[0]` blindly. User has no choice.
+**Fix:**
+- Add two selector rows inside the modal: "I Offer" (chips from `authUser.offeredSkills`) and "I Want to Learn" (chips from `userDetail.offeredSkills`).
+- Guard: if `authUser.offeredSkills` is empty → close modal, show toast "Add a skill first", don't open modal.
+- Guard: if `userDetail.offeredSkills` is empty → show info "This user has no skills listed yet".
+- `sendRequest()` uses the user-selected skill values.
+- The connection request card already shows Offers/Wants pills — data will now be accurate.
+**Files:** `src/screens/search/MatchDetailScreen.tsx`
+
+### 13b — Upload: Fix `readAsStringAsync` Import Error
+**Problem:** `import * as FileSystem from 'expo-file-system'` may fail to resolve `readAsStringAsync` in some Expo SDK versions because the function is a named export, not a namespace member.
+**Fix:** Switch to a named import: `import { readAsStringAsync } from 'expo-file-system'` and call it directly.
+**Files:** `src/services/firebase/contentService.ts`
+
+### 13c — Remove Report User from Drawer; Wire Flag on Each Profile
+**Problem:** Report User appears as a menu item in the drawer — this is wrong UX. It should only be reachable from a user's profile via the flag icon.
+**Fix:**
+- Remove "Report User" from `menuItems` in `CustomDrawerContent.tsx`.
+- Remove the Flag import from CustomDrawerContent.
+- In `MatchDetailScreen.tsx`, wire the existing Flag `TouchableOpacity` to navigate to `ReportUser` with `{ userId: matchId }`.
+- Keep `ReportUser` in `DrawerNavigator.tsx` (still needed as a navigation target).
+**Files:** `src/navigation/CustomDrawerContent.tsx`, `src/screens/search/MatchDetailScreen.tsx`
+
+### 13d — Report System: Notify Reported User + Auto-ban at 5 Reports
+**Problem:** Currently `submitReport` only writes a Firestore doc. The reported user gets no notification and is never actioned.
+**Fix in `reportService.ts`:**
+1. After writing the report doc, count all reports for `reportedUserId`.
+2. Create a notification for the reported user: `"You have been reported for [reason]"`.
+3. If report count ≥ 5: mark user as `banned: true` in Firestore `/users/{uid}`, create a final `"banned"` notification, and call Firebase Auth `deleteUser` via the Admin SDK (client-side: just set `banned: true` — auth deletion requires a Cloud Function or admin token, so we'll handle the UX by signing them out on next load).
+4. In `AuthContext`, after loading the user profile, check if `banned === true` → sign out immediately.
+**Files:** `src/services/firebase/reportService.ts`, `src/contexts/AuthContext.tsx`
+
+---
+
+### Phase 13 Execution Order
+
+| Step | Task | Files | Status |
+|------|------|-------|--------|
+| 13a | Connection modal skill pickers + guards | `MatchDetailScreen.tsx` | ✅ Done |
+| 13b | Fix upload `readAsStringAsync` named import | `contentService.ts` | ✅ Done |
+| 13c | Remove Report from drawer; wire Flag to ReportUser | `CustomDrawerContent.tsx`, `MatchDetailScreen.tsx` | ✅ Done |
+| 13d | Report notification + auto-ban at 5 reports | `reportService.ts`, `AuthContext.tsx` | ✅ Done |
+
+---
+
+## 23. Phase 14 — Navigation Consistency, Upload Fix, Settings Revamp & FAQ Support
+
+### 14a — Navigation: Consistent Back Button + Bottom Tab Bar Visibility
+**Problem:** Drawer screens (Sessions, ConnectionRequests, ContentLibrary, UploadContent, RateUser, Settings, FAQ, ReportUser) are rendered inside the Drawer navigator, so the bottom tab bar disappears. There is also no reliable back button on some screens.
+
+**Root cause:** Drawer screens sit *outside* the TabNavigator, so the tab bar is not rendered for them. The fix is to ensure the drawer-specific screens have a back arrow in their in-screen header, and the tab bar remains visible.
+
+**Approach — Tab bar for drawer screens:**
+React Navigation does not natively show a tab bar inside a drawer screen. The correct pattern is to render all feature screens *inside* the tab navigator (or a shared stack) so the tab bar is always visible. We will move all drawer-accessed screens (Sessions, ConnectionRequests, ContentLibrary, UploadContent, RateUser, Settings, FAQ, ReportUser) into a new `HomeStack` navigator nested inside the `Home` tab so the bottom tab bar persists. The drawer will navigate via `navigation.navigate('AppTabs', { screen: 'Home', params: { screen: 'Sessions' } })`.
+
+**Back button:** Each non-root screen already has an `ArrowLeft` back button calling `navigation.goBack()`. We need to verify all screens have this. `ConnectionRequestsScreen` currently has no back button — add one.
+
+**Files:** `src/navigation/TabNavigator.tsx`, `src/navigation/DrawerNavigator.tsx`, `src/navigation/CustomDrawerContent.tsx`, `src/screens/requests/ConnectionRequestsScreen.tsx`
+
+---
+
+### 14b — Upload Content: Complete Fix
+**Problem:** `readAsStringAsync` from `expo-file-system` still fails with a "method readAsStringAsync needs to be imported" or similar error. The issue is that `expo-file-system` in certain SDK versions does not support the `encoding: 'base64'` option via the named export path reliably.
+
+**Strategy — Bypass FileSystem entirely using fetch + arrayBuffer:**
+Instead of reading with `expo-file-system`, use the native `fetch` API with `arrayBuffer()` — this works universally in Expo Go and bare React Native on both platforms:
+```ts
+const response = await fetch(data.localUri);
+const buffer = await response.arrayBuffer();
+const bytes = new Uint8Array(buffer);
+```
+This avoids all file-system reading entirely and has no dependency on `expo-file-system` permissions or method availability.
+
+**Files:** `src/services/firebase/contentService.ts`
+
+---
+
+### 14c — Settings Screen: Functional Revamp
+**Problem:** Every button and toggle in Settings has no real effect — theme toggle does nothing to the app, language picker is cosmetic, Change Password / Privacy Settings / Terms / Blocked Users all have empty `onPress`.
+
+**What we'll implement (meaningful functionality):**
+| Setting | Real Behavior |
+|---|---|
+| **Notifications (all toggles)** | Persist to `AsyncStorage` — already toggle visually, now saved so they survive restarts |
+| **Change Password** | Call Firebase `sendPasswordResetEmail(auth, user.email)` → show toast "Reset email sent" |
+| **Privacy: Profile Visibility** | Save `profileVisibility: 'public' | 'connections-only'` to Firestore `/users/{uid}` |
+| **Blocked Users** | Show a modal listing the user's `blockedUsers[]` array from Firestore with unblock buttons |
+| **Terms of Service** | Use `Linking.openURL` to open a URL (or a styled modal with placeholder text) |
+| **Privacy Policy** | Same as Terms |
+| **Dark Mode** | Save preference to `AsyncStorage`; show toast (full dark-mode theming is out of scope — just persist the preference) |
+| **Delete Account** | Call Firebase `deleteUser(currentUser)` + delete Firestore `/users/{uid}` + `signOut()` |
+
+**Skip:** Language switching (requires i18n library — out of scope), Font Size (no global font context — keep as cosmetic).
+
+**Files:** `src/screens/settings/SettingsScreen.tsx`, `src/services/firebase/authService.ts`
+
+---
+
+### 14d — FAQ: Wire "Contact Support" to Phone Call
+**Problem:** The "Contact Support" button has an empty `onPress={() => {}}`.
+
+**Fix:** Use `Linking.openURL('tel:+923334968534')` to trigger the native phone dialer.
+
+**Files:** `src/screens/help/FAQScreen.tsx`
+
+---
+
+### Phase 14 Execution Order
+
+| Step | Task | Files | Status |
+|------|------|-------|--------|
+| 14a | Move feature screens into HomeStack so tab bar always shows; add back buttons | `TabNavigator.tsx`, `DrawerNavigator.tsx`, `CustomDrawerContent.tsx`, `ConnectionRequestsScreen.tsx` | ✅ Done |
+| 14b | Fix upload via fetch+arrayBuffer instead of readAsStringAsync | `contentService.ts` | ✅ Done |
+| 14c | Revamp Settings: Change Password, Delete Account, Profile Visibility, Blocked Users, Terms/Privacy links | `SettingsScreen.tsx` | ✅ Done |
+| 14d | Wire Contact Support to phone dialer | `FAQScreen.tsx` | ✅ Done |
+
+
+

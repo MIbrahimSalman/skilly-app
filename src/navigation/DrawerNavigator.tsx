@@ -1,19 +1,13 @@
 import { createDrawerNavigator } from '@react-navigation/drawer';
-import { TouchableOpacity, View, Text } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import { DrawerParamList } from '../types/navigation';
 import { TabNavigator } from './TabNavigator';
 import { CustomDrawerContent } from './CustomDrawerContent';
 
-import { SessionScheduleScreen } from '../screens/sessions/SessionScheduleScreen';
-import { ConnectionRequestsScreen } from '../screens/requests/ConnectionRequestsScreen';
-import { ContentLibraryScreen } from '../screens/content/ContentLibraryScreen';
-import { UploadContentScreen } from '../screens/content/UploadContentScreen';
-import { RateUserScreen } from '../screens/ratings/RateUserScreen';
-import { SettingsScreen } from '../screens/settings/SettingsScreen';
+// ReportUser stays in Drawer so it's reachable via navigate() from any navigator in the tree
 import { ReportUserScreen } from '../screens/report/ReportUserScreen';
-import { FAQScreen } from '../screens/help/FAQScreen';
 
-import { Calendar, UserPlus, Library, Upload, Star, Settings, Flag, HelpCircle, Menu } from 'lucide-react-native';
+import { HelpCircle, Menu } from 'lucide-react-native';
 
 const Drawer = createDrawerNavigator<DrawerParamList>();
 
@@ -39,7 +33,7 @@ export function DrawerNavigator() {
         ),
         headerRight: () => (
           <TouchableOpacity 
-            onPress={() => navigation.navigate('FAQ')}
+            onPress={() => (navigation as any).navigate('AppTabs', { screen: 'Home', params: { screen: 'FAQ' } })}
             className="p-1 active:bg-gray-100 rounded-lg"
           >
             <HelpCircle color="#4b5563" size={24} />
@@ -48,14 +42,8 @@ export function DrawerNavigator() {
       })}
     >
       <Drawer.Screen name="AppTabs" component={TabNavigator} />
-      <Drawer.Screen name="Sessions" component={SessionScheduleScreen} />
-      <Drawer.Screen name="ConnectionRequests" component={ConnectionRequestsScreen} />
-      <Drawer.Screen name="ContentLibrary" component={ContentLibraryScreen} />
-      <Drawer.Screen name="UploadContent" component={UploadContentScreen} />
-      <Drawer.Screen name="RateUser" component={RateUserScreen} />
-      <Drawer.Screen name="Settings" component={SettingsScreen} />
-      <Drawer.Screen name="ReportUser" component={ReportUserScreen} />
-      <Drawer.Screen name="FAQ" component={FAQScreen} />
+      {/* ReportUser is kept here so it is reachable via navigate() from MatchDetailScreen (in SearchStack) */}
+      <Drawer.Screen name="ReportUser" component={ReportUserScreen} options={{ headerShown: false }} />
     </Drawer.Navigator>
   );
 }

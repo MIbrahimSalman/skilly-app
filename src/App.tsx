@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { AppTheme } from '@/theme/navigation';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { BadgeProvider } from '@/contexts/BadgeContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 SplashScreen.preventAutoHideAsync();
@@ -47,9 +48,11 @@ export default function App() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <AuthProvider>
-          <AppContent />
-          <StatusBar style="auto" />
-          <Toast />
+          <BadgeProvider>
+            <AppContent />
+            <StatusBar style="auto" />
+            <Toast />
+          </BadgeProvider>
         </AuthProvider>
       </ErrorBoundary>
     </SafeAreaProvider>

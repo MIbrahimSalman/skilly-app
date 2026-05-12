@@ -84,6 +84,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         unsubscribeUserDoc = onSnapshot(doc(db, 'users', fbUser.uid), (snap) => {
           if (snap.exists()) {
             const data = snap.data();
+
+            // Auto-sign out banned users on next app load
+            if (data.banned === true) {
+              setUser(null);
+              setIsLoading(false);
+              firebaseSignOut();
+              return;
+            }
+
             const appUser = {
               uid: fbUser.uid,
               email: fbUser.email ?? '',

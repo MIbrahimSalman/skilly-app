@@ -14,6 +14,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from './index';
+import { createNotification } from './notificationService';
 
 export interface RatingDoc {
   id: string;
@@ -45,7 +46,7 @@ export async function submitRating(data: {
     createdAt: serverTimestamp(),
   });
 
-  // Then atomically update the user's average rating using a transaction
+  // Atomically update the user's average rating using a transaction
   const userRef = doc(db, 'users', data.toUserId);
   await runTransaction(db, async (transaction) => {
     const userSnap = await transaction.get(userRef);
@@ -54,14 +55,26 @@ export async function submitRating(data: {
     const currentRating: number = userSnap.data().rating ?? 0;
     const totalExchanges: number = userSnap.data().totalExchanges ?? 0;
 
-    // Weighted average: (currentAvg * count + newRating) / (count + 1)
     const count = totalExchanges > 0 ? totalExchanges : 1;
     const newAvg = ((currentRating * count) + data.rating) / (count + 1);
 
     transaction.update(userRef, {
-      rating: Math.round(newAvg * 10) / 10, // round to 1 decimal
+      rating: Math.round(newAvg * 10) / 10,
       totalExchanges: totalExchanges + 1,
     });
+  });
+
+  // Notify the rated user
+  const stars = '⭐'.repeat(data.rating);
+  await createNotification(data.toUserId, {
+    type: 'rating',
+    title: `You received a ${data.rating}-star rating! ${stars}`,
+    message: `Someone rated your skill in "${data.skill}". Check your ratings to see your feedback.`,
+    read: false,
+    relatedId: data.sessionId,
+    relatedType: 'rating',
+    fromUserId: data.fromUserId,
+    fromUserName: '', // intentionally blank for anonymity
   });
 }
 

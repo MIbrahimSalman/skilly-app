@@ -36,7 +36,7 @@ export function ChatScreen() {
   // Load the other user's profile
   useEffect(() => {
     getUser(otherUserId).then((u) => {
-      if (u) setOtherUser({ name: u.name, avatar: u.avatar });
+      if (u) setOtherUser({ name: u.name, avatar: u.avatar || '??' });
     });
   }, [otherUserId]);
 
@@ -98,7 +98,8 @@ export function ChatScreen() {
     <SafeAreaView className="flex-1 bg-white">
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'android' ? 0 : 0}
       >
         {/* Header */}
         <View className="flex-row items-center border-b border-gray-200 px-4 py-3 bg-white">

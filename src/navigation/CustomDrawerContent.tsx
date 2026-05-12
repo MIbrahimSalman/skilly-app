@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { 
   X, User, Star, LogOut, AlertTriangle, 
   UserPlus, Calendar, Settings, HelpCircle, 
-  Library, Upload, Flag, Home
+  Library, Upload, Home
 } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import Toast from 'react-native-toast-message';
@@ -26,16 +26,24 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
     }, 1000);
   };
 
+  const navigate = (screen: string) => {
+    props.navigation.closeDrawer();
+    if (screen === 'AppTabs') {
+      props.navigation.navigate('AppTabs', { screen: 'Home', params: { screen: 'HomeMain' } });
+    } else {
+      (props.navigation as any).navigate('AppTabs', { screen: 'Home', params: { screen } });
+    }
+  };
+
   const menuItems = [
-    { route: 'AppTabs', icon: Home, label: 'Home' },
-    { route: 'ConnectionRequests', icon: UserPlus, label: 'Connection Requests' },
-    { route: 'Sessions', icon: Calendar, label: 'My Sessions' },
-    { route: 'ContentLibrary', icon: Library, label: 'Content Library' },
-    { route: 'UploadContent', icon: Upload, label: 'Upload Content' },
-    { route: 'RateUser', icon: Star, label: 'Rate User' },
-    { route: 'Settings', icon: Settings, label: 'Settings' },
-    { route: 'ReportUser', icon: Flag, label: 'Report User' },
-    { route: 'FAQ', icon: HelpCircle, label: 'Help & FAQ' },
+    { screen: 'AppTabs', label: 'Home', icon: Home },
+    { screen: 'ConnectionRequests', label: 'Connection Requests', icon: UserPlus },
+    { screen: 'Sessions', label: 'My Sessions', icon: Calendar },
+    { screen: 'ContentLibrary', label: 'Content Library', icon: Library },
+    { screen: 'UploadContent', label: 'Upload Content', icon: Upload },
+    { screen: 'RateUser', label: 'Rate User', icon: Star },
+    { screen: 'Settings', label: 'Settings', icon: Settings },
+    { screen: 'FAQ', label: 'Help & FAQ', icon: HelpCircle },
   ];
 
   return (
@@ -94,18 +102,14 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
       <ScrollView className="flex-1 py-2" showsVerticalScrollIndicator={false}>
         {menuItems.map((item) => {
           const Icon = item.icon;
-          const activeRouteIndex = props.state.index;
-          const activeRouteName = props.state.routes[activeRouteIndex].name;
-          const isActive = activeRouteName === item.route;
-
           return (
             <TouchableOpacity
-              key={item.route}
-              onPress={() => props.navigation.navigate(item.route)}
-              className={`flex-row items-center px-6 py-4 ${isActive ? 'bg-blue-50' : 'active:bg-gray-50'}`}
+              key={item.screen}
+              onPress={() => navigate(item.screen)}
+              className="flex-row items-center px-6 py-4 active:bg-gray-50"
             >
-              <Icon color={isActive ? '#2563EB' : '#4b5563'} size={20} />
-              <Text className={`flex-1 ml-4 font-medium ${isActive ? 'text-blue-600' : 'text-gray-700'}`}>
+              <Icon color="#4b5563" size={20} />
+              <Text className="flex-1 ml-4 font-medium text-gray-700">
                 {item.label}
               </Text>
             </TouchableOpacity>

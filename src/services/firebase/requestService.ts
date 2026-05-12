@@ -1,6 +1,11 @@
 /**
  * Connection Request Service (Firestore)
  * Manages the /connectionRequests collection.
+ *
+ * Notification events:
+ *   sendRequest        → notifies the recipient (type: 'request')
+ *   updateRequestStatus accepted → notifies the original sender (type: 'request')
+ *   updateRequestStatus declined → notifies the original sender (type: 'request')
  */
 
 import {
@@ -17,21 +22,24 @@ import {
 } from 'firebase/firestore';
 import { db, rtdb } from './index';
 import { ref as rtdbRef, set } from 'firebase/database';
+import { createNotification } from './notificationService';
 
 export interface ConnectionRequest {
   id: string;
   fromUserId: string;
   toUserId: string;
   fromUserName: string;
+  toUserName?: string;
   fromUserAvatar: string;
   message: string;
-  skill: string;
+  skill: string;        // skill offered by the sender
+  wantedSkill: string;  // skill the sender wants to learn
   status: 'pending' | 'accepted' | 'declined';
   createdAt: Date;
 }
 
 // ---------------------------------------------------------------------------
-// Send a new connection request
+// Send a new connection request + notify the recipient
 // ---------------------------------------------------------------------------
 export async function sendRequest(
   fromUserId: string,
@@ -39,44 +47,67 @@ export async function sendRequest(
   message: string,
   skill: string,
   fromUserName: string,
+  wantedSkill: string = '',
+  toUserName: string = '',
 ): Promise<string> {
   const docRef = await addDoc(collection(db, 'connectionRequests'), {
     fromUserId,
     toUserId,
     fromUserName,
+    toUserName,
     message,
     skill,
+    wantedSkill,
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+
+  // Notify the recipient
+  await createNotification(toUserId, {
+    type: 'request',
+    title: 'New Connection Request',
+    message: `${fromUserName} wants to connect with you and learn ${wantedSkill || skill}.`,
+    read: false,
+    relatedId: docRef.id,
+    relatedType: 'connectionRequest',
+    fromUserId,
+    fromUserName,
+  });
+
   return docRef.id;
 }
 
 // ---------------------------------------------------------------------------
-// Check if a connection request already exists between two users
+// Check if a connection request already exists between two users.
+// Returns the status ('pending' | 'accepted' | 'declined') or null if none.
 // ---------------------------------------------------------------------------
-export async function checkExistingRequest(fromUserId: string, toUserId: string): Promise<boolean> {
-  const q = query(
+export async function checkExistingRequest(fromUserId: string, toUserId: string): Promise<string | null> {
+  // Check both directions (sender or recipient)
+  const q1 = query(
     collection(db, 'connectionRequests'),
     where('fromUserId', '==', fromUserId),
     where('toUserId', '==', toUserId)
   );
+  const q2 = query(
+    collection(db, 'connectionRequests'),
+    where('fromUserId', '==', toUserId),
+    where('toUserId', '==', fromUserId)
+  );
   
-  const snapshot = await getDocs(q);
-  return !snapshot.empty;
+  const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
+  const doc = snap1.docs[0] ?? snap2.docs[0];
+  if (!doc) return null;
+  return doc.data().status ?? 'pending';
 }
 
 // ---------------------------------------------------------------------------
 // Subscribe to incoming requests for a user (real-time)
-// Returns an unsubscribe function — call it in useEffect cleanup
 // ---------------------------------------------------------------------------
 export function subscribeToIncomingRequests(
   uid: string,
   onData: (requests: ConnectionRequest[]) => void,
 ): Unsubscribe {
-  // Only filter by toUserId + status — no orderBy avoids a composite index requirement.
-  // We sort client-side by createdAt descending after mapping.
   const q = query(
     collection(db, 'connectionRequests'),
     where('toUserId', '==', uid),
@@ -92,14 +123,15 @@ export function subscribeToIncomingRequests(
           fromUserId: data.fromUserId,
           toUserId: data.toUserId,
           fromUserName: data.fromUserName ?? 'Unknown',
+          toUserName: data.toUserName ?? 'Unknown',
           fromUserAvatar: (data.fromUserName ?? 'UN').slice(0, 2).toUpperCase(),
           message: data.message ?? '',
           skill: data.skill ?? '',
+          wantedSkill: data.wantedSkill ?? '',
           status: data.status,
           createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
         };
       })
-      // Sort newest-first client-side (no composite index needed)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
     onData(requests);
@@ -108,27 +140,55 @@ export function subscribeToIncomingRequests(
 
 // ---------------------------------------------------------------------------
 // Accept or decline a connection request
-// On accept, also creates a conversation node in Realtime Database
+// On accept → creates RTDB conversation + notifies the original sender
+// On decline → notifies the original sender
 // ---------------------------------------------------------------------------
 export async function updateRequestStatus(
   requestId: string,
   status: 'accepted' | 'declined',
   fromUserId?: string,
   toUserId?: string,
+  toUserName?: string,
 ): Promise<void> {
   await updateDoc(doc(db, 'connectionRequests', requestId), {
     status,
     updatedAt: serverTimestamp(),
   });
 
-  // On accept, create the RTDB conversation entry so messaging is ready
   if (status === 'accepted' && fromUserId && toUserId) {
+    // Create RTDB conversation so messaging is immediately available
     const conversationId = [fromUserId, toUserId].sort().join('_');
     const convRef = rtdbRef(rtdb, `conversations/${conversationId}`);
     await set(convRef, {
       participants: { [fromUserId]: true, [toUserId]: true },
       lastMessage: null,
       unreadCount: { [fromUserId]: 0, [toUserId]: 0 },
+    });
+
+    // Notify the original sender their request was accepted
+    await createNotification(fromUserId, {
+      type: 'request',
+      title: 'Connection Request Accepted! 🎉',
+      message: `${toUserName ?? 'Someone'} accepted your connection request. You can now message each other!`,
+      read: false,
+      relatedId: requestId,
+      relatedType: 'connectionRequest',
+      fromUserId: toUserId,
+      fromUserName: toUserName ?? '',
+    });
+  }
+
+  if (status === 'declined' && fromUserId && toUserId) {
+    // Notify the original sender their request was declined
+    await createNotification(fromUserId, {
+      type: 'request',
+      title: 'Connection Request Declined',
+      message: `${toUserName ?? 'Someone'} has declined your connection request.`,
+      read: false,
+      relatedId: requestId,
+      relatedType: 'connectionRequest',
+      fromUserId: toUserId,
+      fromUserName: toUserName ?? '',
     });
   }
 }
@@ -137,14 +197,12 @@ export async function updateRequestStatus(
 // Get accepted connections for a user
 // ---------------------------------------------------------------------------
 export async function getAcceptedConnections(uid: string): Promise<ConnectionRequest[]> {
-  // Fetch where the user sent the request and it was accepted
   const qFrom = query(
     collection(db, 'connectionRequests'),
     where('fromUserId', '==', uid),
     where('status', '==', 'accepted')
   );
   
-  // Fetch where the user received the request and it was accepted
   const qTo = query(
     collection(db, 'connectionRequests'),
     where('toUserId', '==', uid),
@@ -162,9 +220,11 @@ export async function getAcceptedConnections(uid: string): Promise<ConnectionReq
       fromUserId: data.fromUserId,
       toUserId: data.toUserId,
       fromUserName: data.fromUserName ?? 'Unknown',
+      toUserName: data.toUserName ?? 'Unknown',
       fromUserAvatar: (data.fromUserName ?? 'UN').slice(0, 2).toUpperCase(),
       message: data.message ?? '',
       skill: data.skill ?? '',
+      wantedSkill: data.wantedSkill ?? '',
       status: data.status,
       createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
     });

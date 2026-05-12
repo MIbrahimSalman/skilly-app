@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Modal, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { ArrowLeft, Star, MapPin, Users, TrendingUp, Send, CheckCircle2, Flag } from 'lucide-react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -7,7 +7,6 @@ import { RouteProp } from '@react-navigation/native';
 
 import { ScreenWrapper } from '../../components/ui/ScreenWrapper';
 import { AppButton } from '../../components/ui/AppButton';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SearchStackParamList } from '../../types/navigation';
 import { ToastService } from '../../services/toast';
 
@@ -34,8 +33,9 @@ export function MatchDetailScreen() {
   const [requestMessage, setRequestMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [requestSent, setRequestSent] = useState(false);
-  const [showDiscardDialog, setShowDiscardDialog] = useState(false);
-  const [hasExistingRequest, setHasExistingRequest] = useState(false);
+  const [hasExistingRequest, setHasExistingRequest] = useState<string | null>(null);
+  const [selectedOfferSkill, setSelectedOfferSkill] = useState<string>('');
+  const [selectedWantSkill, setSelectedWantSkill] = useState<string>('');
 
   useEffect(() => {
     if (matchId) {
@@ -58,54 +58,85 @@ export function MatchDetailScreen() {
     }
   }, [matchId, authUser?.uid]);
 
-  const isConnected = hasExistingRequest || requestSent; // Simplified for now.
+  const requestStatus = requestSent ? 'pending' : hasExistingRequest;
+  const isConnected = requestStatus === 'accepted';
+  const isPending = requestStatus === 'pending';
 
   const handleCloseModal = () => {
     if (requestMessage.trim().length > 0 && !requestSent) {
-      setShowDiscardDialog(true);
+      Alert.alert(
+        "Discard changes?",
+        "You have unsaved changes in your message. Are you sure you want to discard them?",
+        [
+          { text: "Keep Editing", style: "cancel" },
+          { 
+            text: "Discard", 
+            style: "destructive", 
+            onPress: () => {
+              setShowRequestModal(false);
+              setRequestMessage("");
+            } 
+          }
+        ]
+      );
     } else {
       setShowRequestModal(false);
       setRequestMessage("");
     }
   };
 
-  const confirmDiscard = () => {
-    setShowDiscardDialog(false);
-    setShowRequestModal(false);
-    setRequestMessage("");
-  };
-
   const handleSendRequest = async () => {
     if (!userDetail || !authUser) return;
+
+    // Block if user has no skills to offer
+    if (!authUser.offeredSkills || authUser.offeredSkills.length === 0) {
+      ToastService.error('Add a skill first', 'You need at least one offered skill to connect. Go to Edit Profile.');
+      return;
+    }
+
+    if (!selectedOfferSkill) {
+      ToastService.error('Select a skill you offer', 'Choose which skill you are offering to this person.');
+      return;
+    }
+
+    if (userDetail.offeredSkills.length > 0 && !selectedWantSkill) {
+      ToastService.error('Select a skill you want', 'Choose which skill you want to learn from this person.');
+      return;
+    }
+
     if (!requestMessage.trim()) {
-      ToastService.info("Add a personal message", "Including a message increases your chances of getting accepted!");
+      ToastService.info('Add a personal message', 'Including a message increases your chances of getting accepted!');
       return;
     }
 
     setIsSending(true);
 
     try {
-      const skillToPractice = userDetail.offeredSkills?.[0]?.title || 'General Skill Exchange';
+      const skillToPractice = selectedWantSkill || userDetail.offeredSkills?.[0]?.title || 'General Skill Exchange';
       await sendRequest(
         authUser.uid,
         matchId,
         requestMessage.trim(),
+        selectedOfferSkill,
+        authUser.name || authUser.username,
         skillToPractice,
-        authUser.name || authUser.username
+        userDetail.name || userDetail.username,
       );
       
       setIsSending(false);
       setRequestSent(true);
-      setHasExistingRequest(true);
-      ToastService.success("Connection request sent!", `${userDetail.name} has been notified and will respond soon.`);
+      setHasExistingRequest('pending');
+      ToastService.success('Connection request sent!', `${userDetail.name} has been notified and will respond soon.`);
 
       setTimeout(() => {
         setShowRequestModal(false);
-        setRequestMessage("");
+        setRequestMessage('');
+        setSelectedOfferSkill('');
+        setSelectedWantSkill('');
       }, 2000);
     } catch (error) {
       setIsSending(false);
-      ToastService.error("Error", "Failed to send connection request. Please try again.");
+      ToastService.error('Error', 'Failed to send connection request. Please try again.');
     }
   };
 
@@ -151,6 +182,11 @@ export function MatchDetailScreen() {
                       <CheckCircle2 color="#16a34a" size={18} />
                       <Text className="text-green-800 font-bold text-sm">Connected</Text>
                     </View>
+                  ) : isPending ? (
+                    <View className="flex-row items-center gap-2 bg-amber-100 px-4 py-2 rounded-lg border border-amber-400">
+                      <CheckCircle2 color="#d97706" size={18} />
+                      <Text className="text-amber-800 font-bold text-sm">Request Sent</Text>
+                    </View>
                   ) : (
                     <TouchableOpacity
                       onPress={() => setShowRequestModal(true)}
@@ -160,8 +196,11 @@ export function MatchDetailScreen() {
                       <Text className="text-white font-medium text-sm">Connect</Text>
                     </TouchableOpacity>
                   )}
-                  <TouchableOpacity className="p-2 border border-gray-300 rounded-lg">
-                    <Flag color="#4b5563" size={20} />
+                  <TouchableOpacity
+                    onPress={() => (navigation as any).navigate('ReportUser', { userId: matchId })}
+                    className="p-2 border border-gray-300 rounded-lg active:bg-red-50"
+                  >
+                    <Flag color="#dc2626" size={20} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -264,85 +303,117 @@ export function MatchDetailScreen() {
       </ScrollView>
 
       <Modal visible={showRequestModal} transparent animationType="fade">
-        <View className="flex-1 bg-black/50 items-center justify-center p-4">
-          <View className="bg-white rounded-xl w-full p-6">
-            {requestSent ? (
-              <View className="items-center py-4">
-                <View className="w-16 h-16 bg-green-100 rounded-full items-center justify-center mb-4">
-                  <CheckCircle2 color="#16a34a" size={32} />
-                </View>
-                <Text className="text-xl font-semibold mb-2 text-slate-900">Request Sent!</Text>
-                <Text className="text-gray-600 text-center">
-                  {userDetail.name} will be notified and can accept or decline your request
-                </Text>
-              </View>
-            ) : (
-              <View>
-                <Text className="text-xl font-semibold mb-2 text-slate-900">Send Connection Request</Text>
-                <Text className="text-gray-600 mb-6 leading-relaxed">
-                  Send a match request to <Text className="font-bold">{userDetail.name}</Text>. Including a personal message increases your acceptance chances!
-                </Text>
-
-                <View className="mb-6">
-                  <View className="flex-row items-center gap-1 mb-2">
-                    <Text className="font-medium text-gray-700">Introduction Message</Text>
-                    <Text className="text-blue-600 text-sm">(Recommended)</Text>
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1 }}
+        >
+          <View className="flex-1 bg-black/50 items-center justify-center p-4">
+            <View className="bg-white rounded-xl w-full p-6">
+              {requestSent ? (
+                <View className="items-center py-4">
+                  <View className="w-16 h-16 bg-green-100 rounded-full items-center justify-center mb-4">
+                    <CheckCircle2 color="#16a34a" size={32} />
                   </View>
-                  <TextInput
-                    multiline
-                    numberOfLines={4}
-                    value={requestMessage}
-                    onChangeText={(val) => {
-                      if (val.length <= 500) setRequestMessage(val);
-                    }}
-                    textAlignVertical="top"
-                    placeholder="Hi! I'd love to learn React from you..."
-                    className={`border rounded-lg p-3 min-h-[100px] text-gray-900 ${
-                      requestMessage.length > 450 ? 'border-yellow-500 bg-yellow-50' : 
-                      requestMessage.length > 0 ? 'border-green-500 bg-green-50' : 'border-gray-300'
-                    }`}
-                  />
-                  <View className="flex-row justify-between items-center mt-2">
-                    <Text className="text-xs text-gray-500 flex-1 mr-2">💡 Tip: Mention your experience and what you can offer</Text>
-                    <Text className={`text-xs font-medium ${
-                      requestMessage.length > 450 ? 'text-yellow-600' : 
-                      requestMessage.length > 0 ? 'text-green-600' : 'text-gray-500'
-                    }`}>
-                      {requestMessage.length}/500
-                    </Text>
+                  <Text className="text-xl font-semibold mb-2 text-slate-900">Request Sent!</Text>
+                  <Text className="text-gray-600 text-center">
+                    {userDetail.name} will be notified and can accept or decline your request
+                  </Text>
+                </View>
+              ) : (
+                <View>
+                  <Text className="text-xl font-semibold mb-1 text-slate-900">Connect with {userDetail.name}</Text>
+                  <Text className="text-gray-500 text-sm mb-5">
+                    Select what you offer and what you want to learn, then add a message.
+                  </Text>
+
+                  {/* Skill I Offer */}
+                  <Text className="font-semibold text-sm text-gray-700 mb-2">✅ Skill I Offer</Text>
+                  {authUser && authUser.offeredSkills && authUser.offeredSkills.length > 0 ? (
+                    <View className="flex-row flex-wrap gap-2 mb-4">
+                      {authUser.offeredSkills.map((s: any) => (
+                        <TouchableOpacity
+                          key={s.title}
+                          onPress={() => setSelectedOfferSkill(s.title)}
+                          className={`px-3 py-1.5 rounded-full border ${
+                            selectedOfferSkill === s.title
+                              ? 'bg-green-600 border-green-600'
+                              : 'bg-white border-gray-300'
+                          }`}
+                        >
+                          <Text className={selectedOfferSkill === s.title ? 'text-white text-xs font-medium' : 'text-gray-700 text-xs'}>
+                            {s.title}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ) : (
+                    <View className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
+                      <Text className="text-red-700 text-sm">You have no skills added. Go to Edit Profile first.</Text>
+                    </View>
+                  )}
+
+                  {/* Skill I Want */}
+                  <Text className="font-semibold text-sm text-gray-700 mb-2">📚 Skill I Want to Learn</Text>
+                  {userDetail.offeredSkills.length > 0 ? (
+                    <View className="flex-row flex-wrap gap-2 mb-4">
+                      {userDetail.offeredSkills.map((s: any) => (
+                        <TouchableOpacity
+                          key={s.title}
+                          onPress={() => setSelectedWantSkill(s.title)}
+                          className={`px-3 py-1.5 rounded-full border ${
+                            selectedWantSkill === s.title
+                              ? 'bg-purple-600 border-purple-600'
+                              : 'bg-white border-gray-300'
+                          }`}
+                        >
+                          <Text className={selectedWantSkill === s.title ? 'text-white text-xs font-medium' : 'text-gray-700 text-xs'}>
+                            {s.title}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ) : (
+                    <View className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
+                      <Text className="text-yellow-700 text-sm">This user hasn't listed any skills yet.</Text>
+                    </View>
+                  )}
+
+                  {/* Message */}
+                  <View className="mb-5">
+                    <View className="flex-row items-center gap-1 mb-2">
+                      <Text className="font-medium text-gray-700">Introduction Message</Text>
+                      <Text className="text-blue-600 text-sm">(Recommended)</Text>
+                    </View>
+                    <TextInput
+                      multiline
+                      numberOfLines={3}
+                      value={requestMessage}
+                      onChangeText={(val) => { if (val.length <= 500) setRequestMessage(val); }}
+                      textAlignVertical="top"
+                      placeholder="Hi! I'd love to learn React from you..."
+                      className={`border rounded-lg p-3 min-h-[80px] text-gray-900 ${
+                        requestMessage.length > 450 ? 'border-yellow-500 bg-yellow-50' :
+                        requestMessage.length > 0 ? 'border-green-500 bg-green-50' : 'border-gray-300'
+                      }`}
+                    />
+                    <Text className="text-xs text-gray-500 text-right mt-1">{requestMessage.length}/500</Text>
+                  </View>
+
+                  <View className="flex-row gap-3">
+                    <AppButton title="Cancel" variant="secondary" onPress={handleCloseModal} disabled={isSending} className="flex-1" />
+                    <AppButton
+                      title={isSending ? 'Sending...' : 'Send Request'}
+                      onPress={handleSendRequest}
+                      loading={isSending}
+                      className="flex-1"
+                    />
                   </View>
                 </View>
-
-                <View className="flex-row gap-3">
-                  <AppButton
-                    title="Cancel"
-                    variant="secondary"
-                    onPress={handleCloseModal}
-                    disabled={isSending}
-                    className="flex-1"
-                  />
-                  <AppButton
-                    title={isSending ? "Sending..." : "Send Request"}
-                    onPress={handleSendRequest}
-                    loading={isSending}
-                    className="flex-1"
-                  />
-                </View>
-              </View>
-            )}
+              )}
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
-
-      <ConfirmDialog
-        visible={showDiscardDialog}
-        title="Discard changes?"
-        message="You have unsaved changes in your message. Are you sure you want to discard them?"
-        confirmText="Discard"
-        cancelText="Keep Editing"
-        onConfirm={confirmDiscard}
-        onCancel={() => setShowDiscardDialog(false)}
-      />
     </ScreenWrapper>
   );
 }

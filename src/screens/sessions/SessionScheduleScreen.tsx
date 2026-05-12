@@ -18,6 +18,10 @@ import {
   SessionDoc,
 } from '../../services/firebase/sessionService';
 import { getUser } from '../../services/firebase/userService';
+import { getAcceptedConnections, ConnectionRequest } from '../../services/firebase/requestService';
+import DateTimePicker from '@react-native-community/datetimepicker';
+
+
 
 type NavigationProp = DrawerNavigationProp<DrawerParamList, 'Sessions'>;
 
@@ -29,9 +33,22 @@ export function SessionScheduleScreen() {
   const [showPendingProposals, setShowPendingProposals] = useState(false);
   const [showProposalModal, setShowProposalModal] = useState(false);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
+  const [connections, setConnections] = useState<ConnectionRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [selectedDateObj, setSelectedDateObj] = useState(new Date());
+
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [selectedTimeObj, setSelectedTimeObj] = useState(new Date());
+
+  const generateMeetLink = () => {
+    const chars = 'abcdefghijklmnopqrstuvwxyz';
+    const getGroup = (len: number) => Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    return `https://meet.google.com/${getGroup(3)}-${getGroup(4)}-${getGroup(3)}`;
+  };
 
   // Proposal form state
   const [proposalTargetUid, setProposalTargetUid] = useState('');
@@ -47,6 +64,8 @@ export function SessionScheduleScreen() {
   // Subscribe to all sessions for the current user
   useEffect(() => {
     if (!user?.uid) return;
+
+    getAcceptedConnections(user.uid).then(setConnections);
 
     const unsubscribe = subscribeToSessions(user.uid, async (rawSessions) => {
       // Enrich with other user's name from Firestore
@@ -118,6 +137,7 @@ export function SessionScheduleScreen() {
 
       await proposeSession({
         proposedBy: user.uid,
+        proposedByName: user.name || user.username,
         participants: [user.uid, proposalTargetUid] as [string, string],
         skill: proposalData.skill,
         date: sessionDate,
@@ -309,16 +329,53 @@ export function SessionScheduleScreen() {
                   )
                 ) : (
                   // Schedule tab — propose new sessions
-                  pendingSent.length > 0 || confirmedSessions.length > 0 ? (
+                  connections.length > 0 ? (
                     <View>
                       <Text className="text-sm font-medium text-gray-700 mb-3">Your connections</Text>
-                      {/* In production, list connections from acceptedRequests/conversations */}
-                      <View className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                        <Text className="text-sm text-yellow-800">
-                          Propose sessions with connected users by tapping Propose below.
-                          You can find your connections after accepting a connection request.
-                        </Text>
-                      </View>
+                      {connections.map((conn) => {
+                        const isSender = conn.fromUserId === user?.uid;
+                        const otherUserId = isSender ? conn.toUserId : conn.fromUserId;
+                        const otherUserName = isSender ? (conn.toUserName || 'Connection') : conn.fromUserName;
+                        const skill = isSender ? conn.wantedSkill : conn.skill;
+                        
+                        // Check if user has already proposed a session to this connection
+                        const alreadyProposed = sessions.some(
+                          (s) => s.proposedBy === user?.uid && s.participants?.includes(otherUserId)
+                        );
+                        
+                        return (
+                          <View key={conn.id} className="bg-white rounded-xl border border-gray-200 p-4 mb-3 flex-row items-center justify-between shadow-sm">
+                            <View className="flex-row items-center gap-3">
+                              <Avatar initials={otherUserName.slice(0, 2).toUpperCase()} size="md" />
+                              <View>
+                                <Text className="font-medium text-slate-900">{otherUserName}</Text>
+                                <Text className="text-sm text-gray-600">{skill}</Text>
+                              </View>
+                            </View>
+                            {alreadyProposed ? (
+                              <View className="bg-gray-100 px-4 py-2 rounded-lg border border-gray-300">
+                                <Text className="text-gray-500 text-sm font-bold">Proposed ✓</Text>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                onPress={() => {
+                                  setProposalTargetUid(otherUserId);
+                                  setProposalTargetName(otherUserName);
+                                  setProposalData({ 
+                                    ...proposalData, 
+                                    skill: skill,
+                                    meetLink: generateMeetLink()
+                                  });
+                                  setShowProposalModal(true);
+                                }}
+                                className="bg-blue-600 px-4 py-2 rounded-lg active:bg-blue-700"
+                              >
+                                <Text className="text-white text-sm font-bold">Propose</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        );
+                      })}
                     </View>
                   ) : (
                     <View className="items-center py-12">
@@ -368,8 +425,63 @@ export function SessionScheduleScreen() {
               </View>
 
               <AppInput label="Skill to Practice *" placeholder="e.g., Python Programming" value={proposalData.skill} onChangeText={(val) => setProposalData({ ...proposalData, skill: val })} />
-              <AppInput label="Date (YYYY-MM-DD) *" placeholder="2026-05-15" value={proposalData.date} onChangeText={(val) => setProposalData({ ...proposalData, date: val })} />
-              <AppInput label="Time (HH:MM, 24h) *" placeholder="14:00" value={proposalData.time} onChangeText={(val) => setProposalData({ ...proposalData, time: val })} />
+
+              <Text className="font-medium text-gray-700 mb-2 mt-4">Date *</Text>
+              <TouchableOpacity
+                onPress={() => setShowDatePicker(true)}
+                className={`p-3 border rounded-lg mb-4 ${proposalData.date ? 'border-green-500 bg-green-50' : 'border-gray-300'}`}
+              >
+                <Text className={proposalData.date ? 'text-green-800 font-medium' : 'text-gray-500'}>
+                  {proposalData.date || 'Select Date'}
+                </Text>
+              </TouchableOpacity>
+              
+              {showDatePicker && (
+                <DateTimePicker
+                  value={selectedDateObj}
+                  mode="date"
+                  display="default"
+                  minimumDate={new Date()}
+                  onChange={(event, selectedDate) => {
+                    setShowDatePicker(false);
+                    if (selectedDate) {
+                      setSelectedDateObj(selectedDate);
+                      const yyyy = selectedDate.getFullYear();
+                      const mm = String(selectedDate.getMonth() + 1).padStart(2, '0');
+                      const dd = String(selectedDate.getDate()).padStart(2, '0');
+                      setProposalData({ ...proposalData, date: `${yyyy}-${mm}-${dd}` });
+                    }
+                  }}
+                />
+              )}
+
+              <Text className="font-medium text-gray-700 mb-2">Time *</Text>
+              <TouchableOpacity
+                onPress={() => setShowTimePicker(true)}
+                className={`p-3 border rounded-lg mb-4 ${proposalData.time ? 'border-green-500 bg-green-50' : 'border-gray-300'}`}
+              >
+                <Text className={proposalData.time ? 'text-green-800 font-medium' : 'text-gray-500'}>
+                  {proposalData.time || 'Select Time'}
+                </Text>
+              </TouchableOpacity>
+              
+              {showTimePicker && (
+                <DateTimePicker
+                  value={selectedTimeObj}
+                  mode="time"
+                  display="default"
+                  onChange={(event, selectedTime) => {
+                    setShowTimePicker(false);
+                    if (selectedTime) {
+                      setSelectedTimeObj(selectedTime);
+                      const hh = String(selectedTime.getHours()).padStart(2, '0');
+                      const mm = String(selectedTime.getMinutes()).padStart(2, '0');
+                      setProposalData({ ...proposalData, time: `${hh}:${mm}` });
+                    }
+                  }}
+                />
+              )}
+
               <AppInput label="Google Meet Link *" placeholder="https://meet.google.com/..." value={proposalData.meetLink} onChangeText={(val) => setProposalData({ ...proposalData, meetLink: val })} />
 
               <View className="flex-row gap-3 mt-4">
